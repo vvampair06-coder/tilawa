@@ -47,6 +47,8 @@ import java.text.SimpleDateFormat
 import java.util.*
 
 fun todayKey()=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
+fun yesterdayKey():String{val c=Calendar.getInstance();c.add(Calendar.DAY_OF_YEAR,-1)
+ return SimpleDateFormat("yyyy-MM-dd",Locale.US).format(c.time)}
 fun vibrate(ctx:Context,ms:Long=60){
  val v=ctx.getSystemService(Vibrator::class.java)
  if(Build.VERSION.SDK_INT>=26)v?.vibrate(VibrationEffect.createOneShot(ms,VibrationEffect.DEFAULT_AMPLITUDE))
@@ -182,6 +184,9 @@ fun vibrate(ctx:Context,ms:Long=60){
   if(running&&hint.isNotBlank())Text("تلميح: $hint",color=Gold,fontSize=15.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=4.dp))
   if(!running&&msg.isBlank()&&cfg.s("lastSession","").isNotBlank())
    Text(cfg.s("lastSession",""),color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
+  if(!running&&cfg.i("reciteDayStreak",0)>0)
+   Text("اليوم: ${if(cfg.s("lastReciteDay","")==todayKey())cfg.i("todayReciteAyahs",0) else 0} آية • سلسلة أيام التسميع: ${cfg.i("reciteDayStreak",0)}",
+    color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
   if(!running&&cfg.i("totalReciteSessions",0)>0)
    Text("المجموع: ${cfg.i("totalReciteAyahs",0)} آية • جلسات: ${cfg.i("totalReciteSessions",0)} • أفضل دقة: ${cfg.i("bestAccuracy",0)}%",
     color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
@@ -203,7 +208,12 @@ fun vibrate(ctx:Context,ms:Long=60){
       // Cumulative recitation record across sessions (empty sessions do not count).
       if(total>0){saveI("totalReciteAyahs",cfg.i("totalReciteAyahs",0)+sessionAyahs)
        saveI("totalReciteSessions",cfg.i("totalReciteSessions",0)+1)
-       if(accuracy>cfg.i("bestAccuracy",0))saveI("bestAccuracy",accuracy)} }
+       if(accuracy>cfg.i("bestAccuracy",0))saveI("bestAccuracy",accuracy)
+       // Daily recitation streak + today's ayahs (empty sessions do not count).
+       val today=todayKey(); val lastDay=cfg.s("lastReciteDay","")
+       if(lastDay!=today){saveI("reciteDayStreak",if(lastDay==yesterdayKey())cfg.i("reciteDayStreak",0)+1 else 1)
+        saveI("todayReciteAyahs",sessionAyahs);save("lastReciteDay",today)}
+       else saveI("todayReciteAyahs",cfg.i("todayReciteAyahs",0)+sessionAyahs)} }
      else{
       if(ContextCompat.checkSelfPermission(ctx,Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
        perm.launch(Manifest.permission.RECORD_AUDIO);msg="وافق على الميكروفون ثم اضغط مرة أخرى"}

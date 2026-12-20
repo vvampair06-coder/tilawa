@@ -225,7 +225,7 @@ fun arabicNum(n:Int,arabic:Boolean)=if(arabic)n.toString().map{"٠١٢٣٤٥٦٧
  playing:Int,theme:ThemeDef,arabicDigits:Boolean,onLong:(Ayah)->Unit,
  wordStates:Map<Int,List<com.barbar.tilawa.domain.WordState>> = emptyMap(),hideRatio:Float=0f,
  revealed:Set<String> = emptySet(),onWordTap:((Ayah,Int)->Unit)?=null,currentAyah:Int=-1,currentWord:Int=-1,
- flowing:Boolean=false){
+ flowing:Boolean=false,hideUpcoming:Boolean=false){
  // flowing=true: the whole page is one long connected text (many lines, like a mushaf page).
  // Otherwise one block per ayah so long-press can open that ayah's menu.
  val chunks=if(flowing)listOf(list) else list.map{listOf(it)}
@@ -236,7 +236,8 @@ fun arabicNum(n:Int,arabic:Boolean)=if(arabic)n.toString().map{"٠١٢٣٤٥٦٧
     val words=a.text.split(" ")
     val states=wordStates[a.global]
     words.forEachIndexed{i,w->
-     val hidden=hideRatio>0f && (i*37%100)<(hideRatio*100) && "${a.global}:$i" !in revealed
+     val upcoming=hideUpcoming && currentAyah>=0 && (a.global>currentAyah || (a.global==currentAyah && i>currentWord))
+     val hidden=upcoming || (hideRatio>0f && (i*37%100)<(hideRatio*100) && "${a.global}:$i" !in revealed)
      val st=states?.getOrNull(i)
      val color=when{hidden->Color.Transparent
       st==com.barbar.tilawa.domain.WordState.ERROR->Color(0xFFE53935)
@@ -248,7 +249,7 @@ fun arabicNum(n:Int,arabic:Boolean)=if(arabic)n.toString().map{"٠١٢٣٤٥٦٧
       a.global==currentAyah->gray.copy(alpha=0.12f)
       a.global==playing->gray.copy(alpha=0.12f)
       else->Color.Transparent}
-     withStyle(SpanStyle(color=color,background=bg)){append(if(hidden)"▁▁▁" else w)}
+     withStyle(SpanStyle(color=color,background=bg)){append(if(hidden&&!upcoming)"▁▁▁" else w)}
      append(" ") }
     withStyle(SpanStyle(color=Gold,fontSize=(size*0.75f).sp)){append("۝${arabicNum(a.ayah,arabicDigits)} ")}
     if(a.sajda)withStyle(SpanStyle(color=Gold)){append("۩ ")}

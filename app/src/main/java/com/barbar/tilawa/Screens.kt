@@ -152,7 +152,7 @@ fun vibrate(ctx:Context,ms:Long=60){
    AyahFlow(pageAyahs,if(cfg.s("riwaya","warsh")=="warsh")warshFont else hafsFont,
     cfg.f("fontSize",27f).coerceIn(22f,34f),-1,theme,true,
     onLong={},wordStates=mapOf(ayah.global to states),flowing=true,
-    currentAyah=ayah.global,currentWord=pos.coerceIn(0,(expected.size-1).coerceAtLeast(0))) }
+    currentAyah=ayah.global,currentWord=pos.coerceIn(0,(expected.size-1).coerceAtLeast(0)),hideUpcoming=cfg.b("hideUpcoming",false)) }
   Box(Modifier.fillMaxWidth().padding(vertical=10.dp),contentAlignment=Alignment.Center){
    Button(onClick={
      if(running){running=false;engine.stop()
@@ -497,6 +497,9 @@ fun vibrate(ctx:Context,ms:Long=60){
   Text("حساسية التصحيح",color=Gold,fontWeight=FontWeight.Bold)
   Row{listOf("منخفضة","متوسطة","عالية").forEach{s->
    FilterChip(cfg.s("sensitivity","متوسطة")==s,{save("sensitivity",s)},label={Text(s)})}}
+  Row(verticalAlignment=Alignment.CenterVertically){
+   Text("إخفاء الكلمات القادمة في التسميع",color=theme.text,modifier=Modifier.weight(1f))
+   Switch(cfg.b("hideUpcoming",false),{saveB("hideUpcoming",it)})}
   Text("تكرار الآية (مرات)",color=Gold,fontWeight=FontWeight.Bold)
   Row{listOf(1,3,5,10).forEach{n->FilterChip(cfg.i("repeat",3)==n,{saveI("repeat",n)},label={Text("$n")})}}
   Text("مؤقت النوم",color=Gold,fontWeight=FontWeight.Bold)

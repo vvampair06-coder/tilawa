@@ -203,12 +203,17 @@ fun vibrate(ctx:Context,ms:Long=60){
       val total=sessionCorrect+sessionErrors
       val pace=if(seconds>0)sessionCorrect*60/seconds else 0
       val accuracy=if(total>0)sessionCorrect*100/total else 0
-      val summary="آيات: $sessionAyahs • كلمات صحيحة: $sessionCorrect • أخطاء: $sessionErrors • الدقة: $accuracy% • أفضل سلسلة: $bestStreak • السرعة: $pace كلمة/دقيقة • الوقت: %02d:%02d".format(seconds/60,seconds%60)
+      // Accuracy trend versus the previous non-empty session.
+      val prevAccuracy=cfg.i("prevAccuracy",-1)
+      val trend=if(total==0||prevAccuracy<0)"" else if(accuracy>prevAccuracy)" • الدقة تحسنت +${accuracy-prevAccuracy}%"
+       else if(accuracy<prevAccuracy)" • الدقة نقصت ${prevAccuracy-accuracy}%" else " • الدقة ثابتة"
+      val summary="آيات: $sessionAyahs • كلمات صحيحة: $sessionCorrect • أخطاء: $sessionErrors • الدقة: $accuracy%$trend • أفضل سلسلة: $bestStreak • السرعة: $pace كلمة/دقيقة • الوقت: %02d:%02d".format(seconds/60,seconds%60)
       msg="انتهت الجلسة • $summary";save("lastSession","آخر جلسة • $summary")
       // Cumulative recitation record across sessions (empty sessions do not count).
       if(total>0){saveI("totalReciteAyahs",cfg.i("totalReciteAyahs",0)+sessionAyahs)
        saveI("totalReciteSessions",cfg.i("totalReciteSessions",0)+1)
        if(accuracy>cfg.i("bestAccuracy",0))saveI("bestAccuracy",accuracy)
+       saveI("prevAccuracy",accuracy)
        // Daily recitation streak + today's ayahs (empty sessions do not count).
        val today=todayKey(); val lastDay=cfg.s("lastReciteDay","")
        if(lastDay!=today){saveI("reciteDayStreak",if(lastDay==yesterdayKey())cfg.i("reciteDayStreak",0)+1 else 1)

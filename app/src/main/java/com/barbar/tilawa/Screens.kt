@@ -1,6 +1,7 @@
 package com.barbar.tilawa
 
 import android.Manifest
+import android.app.Activity
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.*
@@ -12,6 +13,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -96,7 +98,7 @@ fun vibrate(ctx:Context,ms:Long=60){
     DAO.upsertStat(st.copy(words=st.words+pos,minutes=st.minutes+seconds/60)) }
    if(pos>=expected.size){
      val next=ayahs.getOrNull(ayahs.indexOf(ayah)+1)
-     if(next!=null){surah=next.surah;ayahNum=next.ayah;pos=0;errCounts.clear()
+     if(next!=null){surah=next.surah;ayahNum=next.ayah;pos=0;errCounts.clear();vibrate(ctx,40)
       saveI("reciteSurah",next.surah);saveI("reciteAyah",next.ayah)} }
    if(runningNow.value)scope.launch{delay(250);if(runningNow.value)listen()}
   }
@@ -106,6 +108,11 @@ fun vibrate(ctx:Context,ms:Long=60){
    {e-> if(runningNow.value&&e=="RESTART")scope.launch{delay(300);if(runningNow.value)listen()}
         else{msg=e;running=false} }) }
  DisposableEffect(Unit){onDispose{engine.stop()}}
+ // While reciting, keep the mushaf page awake so the screen never sleeps mid-ayah.
+ DisposableEffect(running){
+  val window=(ctx as? Activity)?.window
+  if(running)window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+  onDispose{window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)} }
  Column(Modifier.fillMaxSize().background(theme.bg).padding(horizontal=14.dp,vertical=8.dp)){
   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
    Text("${surahs.getOrNull(surah-1)?.name?:""} • ${ayah.ayah}",color=Gold,fontSize=15.sp,fontWeight=FontWeight.Bold)
@@ -126,7 +133,7 @@ fun vibrate(ctx:Context,ms:Long=60){
       if(ContextCompat.checkSelfPermission(ctx,Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
        perm.launch(Manifest.permission.RECORD_AUDIO);msg="وافق على الميكروفون ثم اضغط مرة أخرى"}
       else{running=true;seconds=0;msg="";listen()} } },
-    colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Color.Black),
+    colors=ButtonDefaults.buttonColors(containerColor=if(running)Color(0xFFC0392B) else Gold,contentColor=if(running)Color.White else Color.Black),
     modifier=Modifier.size(76.dp),shape=CircleShape,contentPadding=PaddingValues(0.dp)){
     Icon(if(running)Icons.Default.Stop else Icons.Default.Mic,null,modifier=Modifier.size(34.dp)) } }
  }

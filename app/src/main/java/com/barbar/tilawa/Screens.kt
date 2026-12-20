@@ -182,6 +182,9 @@ fun vibrate(ctx:Context,ms:Long=60){
   if(running&&hint.isNotBlank())Text("تلميح: $hint",color=Gold,fontSize=15.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=4.dp))
   if(!running&&msg.isBlank()&&cfg.s("lastSession","").isNotBlank())
    Text(cfg.s("lastSession",""),color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
+  if(!running&&cfg.i("totalReciteSessions",0)>0)
+   Text("المجموع: ${cfg.i("totalReciteAyahs",0)} آية • جلسات: ${cfg.i("totalReciteSessions",0)} • أفضل دقة: ${cfg.i("bestAccuracy",0)}%",
+    color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
   if(!running&&sessionMistakes.isNotEmpty())
    Text("أخطاء الجلسة: "+sessionMistakes.joinToString(" • "),color=Color(0xFFFF9800),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
   Box(Modifier.weight(1f).verticalScroll(scroll)){
@@ -194,8 +197,13 @@ fun vibrate(ctx:Context,ms:Long=60){
      if(running){running=false;engine.stop()
       val total=sessionCorrect+sessionErrors
       val pace=if(seconds>0)sessionCorrect*60/seconds else 0
-      val summary="آيات: $sessionAyahs • كلمات صحيحة: $sessionCorrect • أخطاء: $sessionErrors • الدقة: ${if(total>0)sessionCorrect*100/total else 0}% • أفضل سلسلة: $bestStreak • السرعة: $pace كلمة/دقيقة • الوقت: %02d:%02d".format(seconds/60,seconds%60)
-      msg="انتهت الجلسة • $summary";save("lastSession","آخر جلسة • $summary")}
+      val accuracy=if(total>0)sessionCorrect*100/total else 0
+      val summary="آيات: $sessionAyahs • كلمات صحيحة: $sessionCorrect • أخطاء: $sessionErrors • الدقة: $accuracy% • أفضل سلسلة: $bestStreak • السرعة: $pace كلمة/دقيقة • الوقت: %02d:%02d".format(seconds/60,seconds%60)
+      msg="انتهت الجلسة • $summary";save("lastSession","آخر جلسة • $summary")
+      // Cumulative recitation record across sessions (empty sessions do not count).
+      if(total>0){saveI("totalReciteAyahs",cfg.i("totalReciteAyahs",0)+sessionAyahs)
+       saveI("totalReciteSessions",cfg.i("totalReciteSessions",0)+1)
+       if(accuracy>cfg.i("bestAccuracy",0))saveI("bestAccuracy",accuracy)} }
      else{
       if(ContextCompat.checkSelfPermission(ctx,Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
        perm.launch(Manifest.permission.RECORD_AUDIO);msg="وافق على الميكروفون ثم اضغط مرة أخرى"}

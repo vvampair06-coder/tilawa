@@ -124,7 +124,7 @@ class MainActivity:ComponentActivity(){
 @Composable fun HomeScreen(nav:androidx.navigation.NavController,cfg:Cfg,theme:ThemeDef,surahs:List<SurahInfo>){
  val lastPage=cfg.i("lastPage",1)
  LazyColumn(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-  item{Text(stringResource(R.string.app_name),style=MaterialTheme.typography.displaySmall,color=Cream,fontWeight=FontWeight.Bold)
+  item{Text(stringResource(R.string.app_name),style=MaterialTheme.typography.displaySmall,color=theme.text,fontWeight=FontWeight.Bold)
    Text("رواية ${if(cfg.s("riwaya","warsh")=="warsh")"ورش عن نافع" else "حفص عن عاصم"}",color=Gold)}
   item{CardBtn("متابعة القراءة — صفحة $lastPage",Icons.Default.PlayArrow,theme){nav.navigate("mushaf/$lastPage")}}
   val items=listOf("السور" to "surahs","الأجزاء والصفحات" to "juz","البحث" to "search","العلامات" to "bookmarks",
@@ -215,7 +215,7 @@ class MainActivity:ComponentActivity(){
  val a=list.firstOrNull()?:return
  val s=surahs.getOrNull(a.surah-1)
  Row(Modifier.fillMaxWidth().background(theme.card).padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween){
-  Text(s?.name?:"",color=Cream,fontWeight=FontWeight.Bold)
+  Text(s?.name?:"",color=theme.text,fontWeight=FontWeight.Bold)
   Text("صفحة ${a.page} • جزء ${a.juz} • حزب ${a.hizb}",color=theme.text) }
 }
 fun arabicNum(n:Int,arabic:Boolean)=if(arabic)n.toString().map{"٠١٢٣٤٥٦٧٨٩"[it-'0']}.joinToString("") else n.toString()
@@ -224,29 +224,41 @@ fun arabicNum(n:Int,arabic:Boolean)=if(arabic)n.toString().map{"٠١٢٣٤٥٦٧
 @Composable fun AyahFlow(list:List<Ayah>,font:androidx.compose.ui.text.font.FontFamily,size:Float,
  playing:Int,theme:ThemeDef,arabicDigits:Boolean,onLong:(Ayah)->Unit,
  wordStates:Map<Int,List<com.barbar.tilawa.domain.WordState>> = emptyMap(),hideRatio:Float=0f,
- revealed:Set<String> = emptySet(),onWordTap:((Ayah,Int)->Unit)?=null){
- // justified flowing text per ayah with long-press via combinedClickable on whole ayah block
+ revealed:Set<String> = emptySet(),onWordTap:((Ayah,Int)->Unit)?=null,currentAyah:Int=-1,currentWord:Int=-1,
+ flowing:Boolean=false){
+ // flowing=true: the whole page is one long connected text (many lines, like a mushaf page).
+ // Otherwise one block per ayah so long-press can open that ayah's menu.
+ val chunks=if(flowing)listOf(list) else list.map{listOf(it)}
  Column{
- for(a in list){
-  val words=a.text.split(" ")
-  val states=wordStates[a.global]
+ for(chunk in chunks){
   val annotated=buildAnnotatedString{
-   words.forEachIndexed{i,w->
-    val hidden=hideRatio>0f && (i*37%100)<(hideRatio*100) && "${a.global}:$i" !in revealed
-    val st=states?.getOrNull(i)
-    val color=when{hidden->Color.Transparent
-     st==com.barbar.tilawa.domain.WordState.CORRECT->Color(0xFF4CAF50)
-     st==com.barbar.tilawa.domain.WordState.ERROR->Color(0xFFE53935)
-     st==com.barbar.tilawa.domain.WordState.HESITANT->Color(0xFFFFC107)
-     else->theme.text}
-    withStyle(SpanStyle(color=color,background=if(a.global==playing)Gold.copy(alpha=0.25f) else Color.Transparent)){append(if(hidden)"▁▁▁" else w)}
-    append(" ") }
-   withStyle(SpanStyle(color=Gold,fontSize=(size*0.75f).sp)){append("۝${arabicNum(a.ayah,arabicDigits)} ")}
-   if(a.sajda)withStyle(SpanStyle(color=Gold)){append("۩ ")}
+   for(a in chunk){
+    val words=a.text.split(" ")
+    val states=wordStates[a.global]
+    words.forEachIndexed{i,w->
+     val hidden=hideRatio>0f && (i*37%100)<(hideRatio*100) && "${a.global}:$i" !in revealed
+     val st=states?.getOrNull(i)
+     val color=when{hidden->Color.Transparent
+      st==com.barbar.tilawa.domain.WordState.ERROR->Color(0xFFE53935)
+      st==com.barbar.tilawa.domain.WordState.HESITANT->Color(0xFFFF9800)
+      else->theme.text}
+     // Gray highlight: light over the whole current ayah, strong over the current word.
+     val gray=if(theme.dark)Color.White else Color.Black
+     val bg=when{a.global==currentAyah&&i==currentWord->gray.copy(alpha=0.32f)
+      a.global==currentAyah->gray.copy(alpha=0.12f)
+      a.global==playing->gray.copy(alpha=0.12f)
+      else->Color.Transparent}
+     withStyle(SpanStyle(color=color,background=bg)){append(if(hidden)"▁▁▁" else w)}
+     append(" ") }
+    withStyle(SpanStyle(color=Gold,fontSize=(size*0.75f).sp)){append("۝${arabicNum(a.ayah,arabicDigits)} ")}
+    if(a.sajda)withStyle(SpanStyle(color=Gold)){append("۩ ")}
+   }
   }
+  val first=chunk.firstOrNull()
   Text(annotated,fontFamily=font,fontSize=size.sp,lineHeight=(size*1.9f).sp,
    textAlign=TextAlign.Justify,
-   modifier=Modifier.fillMaxWidth().combinedClickable(onClick={onWordTap?.invoke(a,0)},onLongClick={onLong(a)}))
+   modifier=Modifier.fillMaxWidth().combinedClickable(
+    onClick={first?.let{onWordTap?.invoke(it,0)}},onLongClick={first?.let{onLong(it)}}))
  }
  }
 }
@@ -258,7 +270,7 @@ fun arabicNum(n:Int,arabic:Boolean)=if(arabic)n.toString().map{"٠١٢٣٤٥٦٧
  var showTrans by remember{mutableStateOf(false)}
  AlertDialog(onDismissRequest=onDismiss,
   containerColor=theme.card,
-  title={Text("${surahs.getOrNull(a.surah-1)?.name} — الآية ${a.ayah}",color=Cream)},
+  title={Text("${surahs.getOrNull(a.surah-1)?.name} — الآية ${a.ayah}",color=theme.text)},
   text={Column(Modifier.verticalScroll(rememberScrollState())){
    if(showTafsir){val t=remember{QuranRepo.tafsir(ctx,"tafsir.json")[a.surah to a.ayah]}
     Text(t?:"التفسير غير مضمّن",color=theme.text)}
@@ -327,7 +339,7 @@ fun shareAyahImage(ctx:Context,a:Ayah,surahs:List<SurahInfo>,theme:ThemeDef){
 @Composable fun BookmarksScreen(nav:androidx.navigation.NavController,theme:ThemeDef,ayahs:List<Ayah>,surahs:List<SurahInfo>){
  val marks by DAO.bookmarks().collectAsState(initial=emptyList())
  LazyColumn(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-  item{Text("العلامات والمفضلة",style=MaterialTheme.typography.headlineSmall,color=Cream)}
+  item{Text("العلامات والمفضلة",style=MaterialTheme.typography.headlineSmall,color=theme.text)}
   items(marks){b->val a=ayahs.firstOrNull{it.surah==b.surah&&it.ayah==b.ayah}
    Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),colors=CardDefaults.cardColors(containerColor=theme.card)){
     Column(Modifier.padding(12.dp)){

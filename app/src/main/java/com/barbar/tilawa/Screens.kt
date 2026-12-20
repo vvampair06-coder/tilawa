@@ -72,11 +72,19 @@ fun vibrate(ctx:Context,ms:Long=60){
  // Whole-session totals across every ayah recited, for the stop summary.
  var sessionCorrect by remember{mutableStateOf(0)}
  var sessionErrors by remember{mutableStateOf(0)}
+ var sessionAyahs by remember{mutableStateOf(0)}
+ var goalDone by remember{mutableStateOf(false)}
+ var streak by remember{mutableStateOf(0)}
+ var bestStreak by remember{mutableStateOf(0)}
+ var hint by remember{mutableStateOf("")}
+ var lastProgress by remember{mutableStateOf(System.currentTimeMillis())}
  val countedCorrect=remember{mutableSetOf<String>()}
  val countedError=remember{mutableSetOf<String>()}
+ val sessionMistakes=remember{mutableStateListOf<String>()}
  // Errors heard across ayahs in one utterance, flushed once on the final result.
  val pendingErrors=remember{mutableMapOf<String,RecError>()}
  // Speech callbacks outlive a composition: always read the latest ayah/listen.
+ val posNow=rememberUpdatedState(pos)
  val ayahNow=rememberUpdatedState(ayah)
  val expectedNow=rememberUpdatedState(expected)
  val listenRef=remember{mutableStateOf<()->Unit>({})}
@@ -85,7 +93,11 @@ fun vibrate(ctx:Context,ms:Long=60){
  val engine=remember{AndroidSpeechEngine(ctx)}
  val perm=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->
   if(!granted)msg="يلزم إذن الميكروفون" }
- LaunchedEffect(running){ while(running){delay(1000);seconds++} }
+ LaunchedEffect(pos,ayah.global){lastProgress=System.currentTimeMillis();hint=""}
+ LaunchedEffect(running){ while(running){delay(1000);seconds++
+  // Tarteel-like help: after 8s of silence with no progress, hint the next word.
+  if(cfg.b("silenceHint",true)&&System.currentTimeMillis()-lastProgress>8000)
+   hint=expectedNow.value.getOrNull(posNow.value)?:"" } }
  val scroll=rememberScrollState()
  LaunchedEffect(ayah.global,pageAyahs.size){
   val idx=pageAyahs.indexOfFirst{it.global==ayah.global}.coerceAtLeast(0)
@@ -108,19 +120,21 @@ fun vibrate(ctx:Context,ms:Long=60){
   for(raw in fresh){
    if(curPos>=curExpected.size){
     val next=ayahs.getOrNull(ayahs.indexOf(cur)+1)?:break
-    cur=next;curExpected=Arabic.words(cur.text);curPos=0
+    sessionAyahs++;cur=next;curExpected=Arabic.words(cur.text);curPos=0
     curStates=MutableList(curExpected.size){WordState.PENDING} }
    val res=align(curExpected,listOf(Arabic.normalize(raw)),curPos)
    res.states.forEachIndexed{i,st->
     val key="${cur.global}:$i"
     if(st==WordState.CORRECT){if(curStates[i]!=WordState.ERROR)curStates[i]=WordState.CORRECT
-     if(countedCorrect.add(key)&&key !in countedError)sessionCorrect++}
+     if(countedCorrect.add(key)&&key !in countedError){sessionCorrect++;streak++;if(streak>bestStreak)bestStreak=streak}}
     else if(st==WordState.ERROR||st==WordState.HESITANT){
      errCounts[key]=(errCounts[key]?:0)+1
      val isError=errCounts[key]!!>=2||conf<threshold
      curStates[i]=if(isError)WordState.ERROR else WordState.HESITANT
-     if(isError&&countedError.add(key)){sessionErrors++
-      if(countedCorrect.remove(key))sessionCorrect--} } }
+     if(isError&&countedError.add(key)){sessionErrors++;streak=0
+      if(countedCorrect.remove(key))sessionCorrect--
+      sessionMistakes.add("${cur.surah}:${cur.ayah} ${curExpected.getOrNull(i)?:""}")
+      if(cfg.b("vibrateOnError",true))vibrate(ctx,120)} } }
    res.errors.forEach{(idx,word,type)->
     val key="${cur.global}:$idx"
     if((errCounts[key]?:0)>=2||conf<threshold)
@@ -128,9 +142,11 @@ fun vibrate(ctx:Context,ms:Long=60){
    curPos=res.position }
   if(curPos>=curExpected.size){
    val next=ayahs.getOrNull(ayahs.indexOf(cur)+1)
-   if(next!=null){cur=next;curExpected=Arabic.words(cur.text);curPos=0
+   if(next!=null){sessionAyahs++;cur=next;curExpected=Arabic.words(cur.text);curPos=0
     curStates=MutableList(curExpected.size){WordState.PENDING}} }
   states=curStates;pos=curPos
+  val goal=cfg.i("reciteGoal",10)
+  if(goal>0&&sessionAyahs>=goal&&!goalDone){goalDone=true;msg="أحسنت! وصلت لهدف الجلسة: $goal آيات";vibrate(ctx,200)}
   if(cur.global!=ayahNow.value.global){trackedGlobal=cur.global;surah=cur.surah;ayahNum=cur.ayah
    saveI("reciteSurah",cur.surah);saveI("reciteAyah",cur.ayah);vibrate(ctx,40)}
   if(final){
@@ -158,9 +174,14 @@ fun vibrate(ctx:Context,ms:Long=60){
    Text("صفحة ${ayah.page}",color=theme.text.copy(alpha=0.7f),fontSize=13.sp)
    Text("%02d:%02d".format(seconds/60,seconds%60),color=theme.text.copy(alpha=0.7f),fontSize=13.sp) }
   if(running&&(sessionCorrect+sessionErrors)>0)
-   Text("صحيحة: $sessionCorrect • أخطاء: $sessionErrors • الدقة: ${sessionCorrect*100/(sessionCorrect+sessionErrors)}%",
+   Text("صحيحة: $sessionCorrect • أخطاء: $sessionErrors • الدقة: ${sessionCorrect*100/(sessionCorrect+sessionErrors)}% • سلسلة صحيحة: $streak",
     color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
+  if(running&&cfg.i("reciteGoal",10)>0)
+   Text("آيات الجلسة: $sessionAyahs / الهدف ${cfg.i("reciteGoal",10)}",color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
   if(msg.isNotBlank())Text(msg,color=Color(0xFFFF9800),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
+  if(running&&hint.isNotBlank())Text("تلميح: $hint",color=Gold,fontSize=15.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=4.dp))
+  if(!running&&sessionMistakes.isNotEmpty())
+   Text("أخطاء الجلسة: "+sessionMistakes.joinToString(" • "),color=Color(0xFFFF9800),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
   Box(Modifier.weight(1f).verticalScroll(scroll)){
    AyahFlow(pageAyahs,if(cfg.s("riwaya","warsh")=="warsh")warshFont else hafsFont,
     cfg.f("fontSize",27f).coerceIn(22f,34f),-1,theme,true,
@@ -170,12 +191,12 @@ fun vibrate(ctx:Context,ms:Long=60){
    Button(onClick={
      if(running){running=false;engine.stop()
       val total=sessionCorrect+sessionErrors
-      msg="انتهت الجلسة • كلمات صحيحة: $sessionCorrect • أخطاء: $sessionErrors • الدقة: ${if(total>0)sessionCorrect*100/total else 0}% • الوقت: %02d:%02d".format(seconds/60,seconds%60)}
+      msg="انتهت الجلسة • آيات: $sessionAyahs • كلمات صحيحة: $sessionCorrect • أخطاء: $sessionErrors • الدقة: ${if(total>0)sessionCorrect*100/total else 0}% • أفضل سلسلة: $bestStreak • الوقت: %02d:%02d".format(seconds/60,seconds%60)}
      else{
       if(ContextCompat.checkSelfPermission(ctx,Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
        perm.launch(Manifest.permission.RECORD_AUDIO);msg="وافق على الميكروفون ثم اضغط مرة أخرى"}
-      else{running=true;seconds=0;msg="";sessionCorrect=0;sessionErrors=0
-       countedCorrect.clear();countedError.clear();listen()} } },
+      else{running=true;seconds=0;msg="";sessionCorrect=0;sessionErrors=0;sessionAyahs=0;goalDone=false;streak=0;bestStreak=0
+       countedCorrect.clear();countedError.clear();sessionMistakes.clear();hint="";lastProgress=System.currentTimeMillis();listen()} } },
     colors=ButtonDefaults.buttonColors(containerColor=if(running)Color(0xFFC0392B) else Gold,contentColor=if(running)Color.White else Color.Black),
     modifier=Modifier.size(76.dp),shape=CircleShape,contentPadding=PaddingValues(0.dp)){
     Icon(if(running)Icons.Default.Stop else Icons.Default.Mic,null,modifier=Modifier.size(34.dp)) } }
@@ -514,6 +535,15 @@ fun vibrate(ctx:Context,ms:Long=60){
   Row(verticalAlignment=Alignment.CenterVertically){
    Text("إخفاء الكلمات القادمة في التسميع",color=theme.text,modifier=Modifier.weight(1f))
    Switch(cfg.b("hideUpcoming",false),{saveB("hideUpcoming",it)})}
+  Row(verticalAlignment=Alignment.CenterVertically){
+   Text("اهتزاز عند الخطأ في التسميع",color=theme.text,modifier=Modifier.weight(1f))
+   Switch(cfg.b("vibrateOnError",true),{saveB("vibrateOnError",it)})}
+  Row(verticalAlignment=Alignment.CenterVertically){
+   Text("تلميح الكلمة بعد ٨ ثواني صمت",color=theme.text,modifier=Modifier.weight(1f))
+   Switch(cfg.b("silenceHint",true),{saveB("silenceHint",it)})}
+  Text("هدف جلسة التسميع (آيات)",color=Gold,fontWeight=FontWeight.Bold)
+  Row{listOf(0 to "بدون",5 to "5",10 to "10",20 to "20").forEach{(n,t)->
+   FilterChip(cfg.i("reciteGoal",10)==n,{saveI("reciteGoal",n)},label={Text(t)})}}
   Text("تكرار الآية (مرات)",color=Gold,fontWeight=FontWeight.Bold)
   Row{listOf(1,3,5,10).forEach{n->FilterChip(cfg.i("repeat",3)==n,{saveI("repeat",n)},label={Text("$n")})}}
   Text("مؤقت النوم",color=Gold,fontWeight=FontWeight.Bold)

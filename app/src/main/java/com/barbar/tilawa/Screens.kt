@@ -69,6 +69,11 @@ fun vibrate(ctx:Context,ms:Long=60){
  var pos by remember{mutableStateOf(0)}
  var heardCount by remember{mutableStateOf(0)}
  val errCounts=remember{mutableMapOf<String,Int>()}
+ // Whole-session totals across every ayah recited, for the stop summary.
+ var sessionCorrect by remember{mutableStateOf(0)}
+ var sessionErrors by remember{mutableStateOf(0)}
+ val countedCorrect=remember{mutableSetOf<String>()}
+ val countedError=remember{mutableSetOf<String>()}
  // Errors heard across ayahs in one utterance, flushed once on the final result.
  val pendingErrors=remember{mutableMapOf<String,RecError>()}
  // Speech callbacks outlive a composition: always read the latest ayah/listen.
@@ -107,10 +112,15 @@ fun vibrate(ctx:Context,ms:Long=60){
     curStates=MutableList(curExpected.size){WordState.PENDING} }
    val res=align(curExpected,listOf(Arabic.normalize(raw)),curPos)
    res.states.forEachIndexed{i,st->
-    if(st==WordState.CORRECT){if(curStates[i]!=WordState.ERROR)curStates[i]=WordState.CORRECT}
+    val key="${cur.global}:$i"
+    if(st==WordState.CORRECT){if(curStates[i]!=WordState.ERROR)curStates[i]=WordState.CORRECT
+     if(countedCorrect.add(key)&&key !in countedError)sessionCorrect++}
     else if(st==WordState.ERROR||st==WordState.HESITANT){
-     val key="${cur.global}:$i";errCounts[key]=(errCounts[key]?:0)+1
-     curStates[i]=if(errCounts[key]!!>=2||conf<threshold)WordState.ERROR else WordState.HESITANT } }
+     errCounts[key]=(errCounts[key]?:0)+1
+     val isError=errCounts[key]!!>=2||conf<threshold
+     curStates[i]=if(isError)WordState.ERROR else WordState.HESITANT
+     if(isError&&countedError.add(key)){sessionErrors++
+      if(countedCorrect.remove(key))sessionCorrect--} } }
    res.errors.forEach{(idx,word,type)->
     val key="${cur.global}:$idx"
     if((errCounts[key]?:0)>=2||conf<threshold)
@@ -147,6 +157,9 @@ fun vibrate(ctx:Context,ms:Long=60){
    Text("${surahs.getOrNull(surah-1)?.name?:""} • ${ayah.ayah}",color=Gold,fontSize=15.sp,fontWeight=FontWeight.Bold)
    Text("صفحة ${ayah.page}",color=theme.text.copy(alpha=0.7f),fontSize=13.sp)
    Text("%02d:%02d".format(seconds/60,seconds%60),color=theme.text.copy(alpha=0.7f),fontSize=13.sp) }
+  if(running&&(sessionCorrect+sessionErrors)>0)
+   Text("صحيحة: $sessionCorrect • أخطاء: $sessionErrors • الدقة: ${sessionCorrect*100/(sessionCorrect+sessionErrors)}%",
+    color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
   if(msg.isNotBlank())Text(msg,color=Color(0xFFFF9800),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
   Box(Modifier.weight(1f).verticalScroll(scroll)){
    AyahFlow(pageAyahs,if(cfg.s("riwaya","warsh")=="warsh")warshFont else hafsFont,
@@ -156,12 +169,13 @@ fun vibrate(ctx:Context,ms:Long=60){
   Box(Modifier.fillMaxWidth().padding(vertical=10.dp),contentAlignment=Alignment.Center){
    Button(onClick={
      if(running){running=false;engine.stop()
-      val correct=states.count{it==WordState.CORRECT}
-      msg="الكلمات: $pos • الدقة: ${if(pos>0)correct*100/maxOf(pos,1) else 0}% • الأخطاء: ${states.count{it==WordState.ERROR}}"}
+      val total=sessionCorrect+sessionErrors
+      msg="انتهت الجلسة • كلمات صحيحة: $sessionCorrect • أخطاء: $sessionErrors • الدقة: ${if(total>0)sessionCorrect*100/total else 0}% • الوقت: %02d:%02d".format(seconds/60,seconds%60)}
      else{
       if(ContextCompat.checkSelfPermission(ctx,Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
        perm.launch(Manifest.permission.RECORD_AUDIO);msg="وافق على الميكروفون ثم اضغط مرة أخرى"}
-      else{running=true;seconds=0;msg="";listen()} } },
+      else{running=true;seconds=0;msg="";sessionCorrect=0;sessionErrors=0
+       countedCorrect.clear();countedError.clear();listen()} } },
     colors=ButtonDefaults.buttonColors(containerColor=if(running)Color(0xFFC0392B) else Gold,contentColor=if(running)Color.White else Color.Black),
     modifier=Modifier.size(76.dp),shape=CircleShape,contentPadding=PaddingValues(0.dp)){
     Icon(if(running)Icons.Default.Stop else Icons.Default.Mic,null,modifier=Modifier.size(34.dp)) } }

@@ -180,6 +180,8 @@ fun vibrate(ctx:Context,ms:Long=60){
    Text("آيات الجلسة: $sessionAyahs / الهدف ${cfg.i("reciteGoal",10)}",color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
   if(msg.isNotBlank())Text(msg,color=Color(0xFFFF9800),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
   if(running&&hint.isNotBlank())Text("تلميح: $hint",color=Gold,fontSize=15.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=4.dp))
+  if(!running&&msg.isBlank()&&cfg.s("lastSession","").isNotBlank())
+   Text(cfg.s("lastSession",""),color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
   if(!running&&sessionMistakes.isNotEmpty())
    Text("أخطاء الجلسة: "+sessionMistakes.joinToString(" • "),color=Color(0xFFFF9800),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
   Box(Modifier.weight(1f).verticalScroll(scroll)){
@@ -191,7 +193,9 @@ fun vibrate(ctx:Context,ms:Long=60){
    Button(onClick={
      if(running){running=false;engine.stop()
       val total=sessionCorrect+sessionErrors
-      msg="انتهت الجلسة • آيات: $sessionAyahs • كلمات صحيحة: $sessionCorrect • أخطاء: $sessionErrors • الدقة: ${if(total>0)sessionCorrect*100/total else 0}% • أفضل سلسلة: $bestStreak • الوقت: %02d:%02d".format(seconds/60,seconds%60)}
+      val pace=if(seconds>0)sessionCorrect*60/seconds else 0
+      val summary="آيات: $sessionAyahs • كلمات صحيحة: $sessionCorrect • أخطاء: $sessionErrors • الدقة: ${if(total>0)sessionCorrect*100/total else 0}% • أفضل سلسلة: $bestStreak • السرعة: $pace كلمة/دقيقة • الوقت: %02d:%02d".format(seconds/60,seconds%60)
+      msg="انتهت الجلسة • $summary";save("lastSession","آخر جلسة • $summary")}
      else{
       if(ContextCompat.checkSelfPermission(ctx,Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
        perm.launch(Manifest.permission.RECORD_AUDIO);msg="وافق على الميكروفون ثم اضغط مرة أخرى"}

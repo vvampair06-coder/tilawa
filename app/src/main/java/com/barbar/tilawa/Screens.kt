@@ -60,14 +60,21 @@ fun vibrate(ctx:Context,ms:Long=60){
  val ayah=ayahs.firstOrNull{it.surah==surah&&it.ayah==ayahNum}?:ayahs.first()
  val pageAyahs=remember(ayah.page){ayahs.filter{it.page==ayah.page}}
  val expected=remember(ayah){Arabic.words(ayah.text)}
- var states by remember(ayah){mutableStateOf(List(expected.size){WordState.PENDING})}
+ var states by remember{mutableStateOf<List<WordState>>(emptyList())}
+ var trackedGlobal by remember{mutableStateOf(-1)}
  var running by remember{mutableStateOf(false)}
  val runningNow=rememberUpdatedState(running)
  var seconds by remember{mutableStateOf(0)}
  var msg by remember{mutableStateOf("")}
- var pos by remember(ayah){mutableStateOf(0)}
- var heardCount by remember(ayah){mutableStateOf(0)}
- val errCounts=remember{mutableMapOf<Int,Int>()}
+ var pos by remember{mutableStateOf(0)}
+ var heardCount by remember{mutableStateOf(0)}
+ val errCounts=remember{mutableMapOf<String,Int>()}
+ // Errors heard across ayahs in one utterance, flushed once on the final result.
+ val pendingErrors=remember{mutableMapOf<String,RecError>()}
+ // Speech callbacks outlive a composition: always read the latest ayah/listen.
+ val ayahNow=rememberUpdatedState(ayah)
+ val expectedNow=rememberUpdatedState(expected)
+ val listenRef=remember{mutableStateOf<()->Unit>({})}
  val sensitivity=cfg.s("sensitivity","متوسطة")
  val threshold=when(sensitivity){"منخفضة"->0.4f;"عالية"->0.85f;else->0.6f}
  val engine=remember{AndroidSpeechEngine(ctx)}
@@ -78,35 +85,57 @@ fun vibrate(ctx:Context,ms:Long=60){
  LaunchedEffect(ayah.global,pageAyahs.size){
   val idx=pageAyahs.indexOfFirst{it.global==ayah.global}.coerceAtLeast(0)
   if(pageAyahs.size>1&&scroll.maxValue in 1..1000000)scroll.animateScrollTo((scroll.maxValue*idx/(pageAyahs.size-1)).coerceIn(0,scroll.maxValue)) }
+ // Reset only when the start ayah changes from outside; an internal advance
+ // sets trackedGlobal first so mid-utterance progress in the next ayah is kept.
+ LaunchedEffect(ayah.global){
+  if(trackedGlobal!=ayah.global){trackedGlobal=ayah.global;pos=0
+   states=List(expected.size){WordState.PENDING};errCounts.clear();heardCount=0} }
  lateinit var listen:()->Unit
  fun handle(heard:List<String>,conf:Float,final:Boolean){
   // Partial results are cumulative: only align the newly heard tail, never replay old words.
   val fresh=if(heard.size>=heardCount)heard.drop(heardCount) else heard
   heardCount=if(final)0 else heard.size
-  val res=align(expected,fresh.map{Arabic.normalize(it)},pos)
-  val newStates=states.toMutableList()
-  res.states.forEachIndexed{i,st-> if(st==WordState.CORRECT)newStates[i]=WordState.CORRECT
-   else if(st==WordState.ERROR||st==WordState.HESITANT){
-     errCounts[i]=(errCounts[i]?:0)+1
-     newStates[i]=if(errCounts[i]!!>=2||conf<threshold)WordState.ERROR else WordState.HESITANT } }
-  states=newStates; pos=res.position
+  // Word by word, so one utterance can cross ayah (and page) boundaries:
+  // finishing an ayah moves straight to the next and keeps following.
+  var cur=ayahNow.value; var curExpected=expectedNow.value; var curPos=pos
+  var curStates=if(states.size==curExpected.size)states.toMutableList()
+   else MutableList(curExpected.size){if(it<curPos)WordState.CORRECT else WordState.PENDING}
+  for(raw in fresh){
+   if(curPos>=curExpected.size){
+    val next=ayahs.getOrNull(ayahs.indexOf(cur)+1)?:break
+    cur=next;curExpected=Arabic.words(cur.text);curPos=0
+    curStates=MutableList(curExpected.size){WordState.PENDING} }
+   val res=align(curExpected,listOf(Arabic.normalize(raw)),curPos)
+   res.states.forEachIndexed{i,st->
+    if(st==WordState.CORRECT){if(curStates[i]!=WordState.ERROR)curStates[i]=WordState.CORRECT}
+    else if(st==WordState.ERROR||st==WordState.HESITANT){
+     val key="${cur.global}:$i";errCounts[key]=(errCounts[key]?:0)+1
+     curStates[i]=if(errCounts[key]!!>=2||conf<threshold)WordState.ERROR else WordState.HESITANT } }
+   res.errors.forEach{(idx,word,type)->
+    val key="${cur.global}:$idx"
+    if((errCounts[key]?:0)>=2||conf<threshold)
+     pendingErrors[key]=RecError(surah=cur.surah,ayah=cur.ayah,word=word,type=type) }
+   curPos=res.position }
+  if(curPos>=curExpected.size){
+   val next=ayahs.getOrNull(ayahs.indexOf(cur)+1)
+   if(next!=null){cur=next;curExpected=Arabic.words(cur.text);curPos=0
+    curStates=MutableList(curExpected.size){WordState.PENDING}} }
+  states=curStates;pos=curPos
+  if(cur.global!=ayahNow.value.global){trackedGlobal=cur.global;surah=cur.surah;ayahNum=cur.ayah
+   saveI("reciteSurah",cur.surah);saveI("reciteAyah",cur.ayah);vibrate(ctx,40)}
   if(final){
-   scope.launch{ res.errors.forEach{(idx,word,type)->
-     if((errCounts[idx]?:0)>=2||conf<threshold)
-      DAO.addError(RecError(surah=ayah.surah,ayah=ayah.ayah,word=word,type=type)) }
+   val toSave=pendingErrors.values.toList();pendingErrors.clear()
+   scope.launch{ toSave.forEach{DAO.addError(it)}
     val st=DAO.stat(todayKey())?:DayStat(todayKey())
-    DAO.upsertStat(st.copy(words=st.words+pos,minutes=st.minutes+seconds/60)) }
-   if(pos>=expected.size){
-     val next=ayahs.getOrNull(ayahs.indexOf(ayah)+1)
-     if(next!=null){surah=next.surah;ayahNum=next.ayah;pos=0;errCounts.clear();vibrate(ctx,40)
-      saveI("reciteSurah",next.surah);saveI("reciteAyah",next.ayah)} }
-   if(runningNow.value)scope.launch{delay(250);if(runningNow.value)listen()}
+    DAO.upsertStat(st.copy(words=st.words+fresh.size,minutes=st.minutes+seconds/60)) }
+   if(runningNow.value)scope.launch{delay(250);if(runningNow.value)listenRef.value()}
   }
  }
  listen={
   engine.start({h,c->handle(h,c,false)},{h,c->handle(h,c,true)},
-   {e-> if(runningNow.value&&e=="RESTART")scope.launch{delay(300);if(runningNow.value)listen()}
+   {e-> if(runningNow.value&&e=="RESTART")scope.launch{delay(300);if(runningNow.value)listenRef.value()}
         else{msg=e;running=false} }) }
+ listenRef.value=listen
  DisposableEffect(Unit){onDispose{engine.stop()}}
  // While reciting, keep the mushaf page awake so the screen never sleeps mid-ayah.
  DisposableEffect(running){

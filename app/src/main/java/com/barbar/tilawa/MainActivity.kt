@@ -76,13 +76,13 @@ class MainActivity:ComponentActivity(){
    loadState=true to loaded }
   val ayahs=loadState.second
   val surahs=remember{runCatching{QuranRepo.surahs(ctx)}.getOrDefault(emptyList())}
-  Scaffold(bottomBar={
+  Scaffold(bottomBar={ if(ayahs!=null){
    NavigationBar(containerColor=theme.card){
     listOf("home" to Icons.Default.Home,"mushaf" to Icons.Default.MenuBook,"search" to Icons.Default.Search,
      "adhkar" to Icons.Default.Favorite,"settings" to Icons.Default.Settings).forEach{(r,ic)->
      NavigationBarItem(selected=false,onClick={nav.navigate(r){launchSingleTop=true}},
       icon={Icon(ic,null)},label={Text(when(r){"home"->"الرئيسية";"mushaf"->"المصحف";"search"->"البحث";"adhkar"->"الأذكار";else->"الإعدادات"})}) }
-   }}){pad->
+   } } }){pad->
    Box(Modifier.padding(pad).fillMaxSize().background(theme.bg)){
    if(!loadState.first){
     Column(Modifier.fillMaxSize().padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
@@ -91,7 +91,8 @@ class MainActivity:ComponentActivity(){
    } else if(ayahs==null){
     Column(Modifier.fillMaxSize().padding(24.dp),verticalArrangement=Arrangement.Center){
      Text("ملف الرواية ناقص",style=MaterialTheme.typography.headlineMedium,color=Gold)
-     Text("ضع ملف assets/quran/$riwaya.json كما في README_DATA.md. لن يُعرض نص رواية أخرى.",color=theme.text)
+     Text("تعذر تحميل assets/quran/$riwaya.json من داخل التطبيق. لن يُعرض نص رواية أخرى.",color=theme.text)
+     QuranRepo.lastError?.let{Text(it,color=theme.text)}
      Button(onClick={save("riwaya",if(riwaya=="warsh")"hafs" else "warsh")}){Text("بدّل الرواية")} }
    } else {
    NavHost(nav,"home"){

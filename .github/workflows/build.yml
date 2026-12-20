@@ -21,6 +21,12 @@ jobs:
         run: python3 tools/verify_data.py
       - name: Build debug APK
         run: chmod +x gradlew && ./gradlew assembleDebug --stacktrace
+      - name: Verify APK contains Quran assets
+        run: |
+          unzip -l app/build/outputs/apk/debug/app-debug.apk > /tmp/apk.txt
+          grep -E 'assets/quran/warsh.json' /tmp/apk.txt
+          grep -E 'assets/quran/hafs.json' /tmp/apk.txt
+          grep -E 'assets/quran/surahs.json' /tmp/apk.txt
       - uses: actions/upload-artifact@v4
         with:
           name: tilawa-apk

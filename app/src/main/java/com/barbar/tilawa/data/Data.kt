@@ -19,13 +19,16 @@ data class Reciter(val name:String,val riwaya:String,val urlTemplate:String){
   .replace("{surah}","%03d".format(a.surah)).replace("{ayah}","%03d".format(a.ayah)) }
 object QuranRepo{
  private var cache=mutableMapOf<String,List<Ayah>>()
+ @Volatile var lastError:String?=null; private set
  fun load(ctx:Context,riwaya:String):List<Ayah>?{
   cache[riwaya]?.let{return it}
-  return try{ val txt=ctx.assets.open("quran/$riwaya.json").bufferedReader().readText()
-   val arr=JSONArray(txt); val out=ArrayList<Ayah>(arr.length())
+  return try{ val safe=if(riwaya=="hafs")"hafs" else "warsh"
+   val txt=ctx.applicationContext.assets.open("quran/$safe.json").use{it.readBytes().toString(Charsets.UTF_8)}
+   val arr=JSONArray(txt); require(arr.length()==6236){"عدد الآيات ${arr.length()} وليس 6236"}
+   val out=ArrayList<Ayah>(arr.length())
    for(i in 0 until arr.length()){val o=arr.getJSONObject(i)
     out.add(Ayah(o.getInt("surah"),o.getInt("ayah"),o.getString("text"),o.getInt("page"),o.getInt("juz"),o.optInt("hizb",1),o.optBoolean("sajda",false)))}
-   cache[riwaya]=out; out }catch(e:Exception){null} }
+   lastError=null; cache[safe]=out; out }catch(e:Exception){lastError=e.javaClass.simpleName+": "+(e.message?:"");null} }
  fun surahs(ctx:Context):List<SurahInfo>{ return try{
    val arr=JSONArray(ctx.assets.open("quran/surahs.json").bufferedReader().readText())
    (0 until arr.length()).map{val a=arr.getJSONArray(it)

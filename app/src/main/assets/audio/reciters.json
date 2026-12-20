@@ -1,0 +1,22 @@
+[
+ {
+  "name": "مشاري راشد العفاسي",
+  "riwaya": "hafs",
+  "urlTemplate": "https://cdn.islamic.network/quran/audio/128/ar.alafasy/{global}.mp3"
+ },
+ {
+  "name": "ياسين الجزائري (ورش)",
+  "riwaya": "warsh",
+  "urlTemplate": ""
+ },
+ {
+  "name": "عبد الباسط عبد الصمد (ورش)",
+  "riwaya": "warsh",
+  "urlTemplate": ""
+ },
+ {
+  "name": "محمود خليل الحصري (ورش)",
+  "riwaya": "warsh",
+  "urlTemplate": ""
+ }
+]

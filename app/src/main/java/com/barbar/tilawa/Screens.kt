@@ -1,0 +1,466 @@
+package com.barbar.tilawa
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.*
+import android.content.pm.PackageManager
+import android.hardware.*
+import android.icu.util.IslamicCalendar
+import android.location.LocationManager
+import android.net.Uri
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.*
+import androidx.core.content.ContextCompat
+import com.barbar.tilawa.data.*
+import com.barbar.tilawa.domain.*
+import com.barbar.tilawa.prayer.*
+import com.barbar.tilawa.speech.AndroidSpeechEngine
+import com.barbar.tilawa.ui.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
+import org.json.*
+import java.io.File
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.*
+
+fun todayKey()=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
+fun vibrate(ctx:Context,ms:Long=60){
+ val v=ctx.getSystemService(Vibrator::class.java)
+ if(Build.VERSION.SDK_INT>=26)v?.vibrate(VibrationEffect.createOneShot(ms,VibrationEffect.DEFAULT_AMPLITUDE))
+ else @Suppress("DEPRECATION") v?.vibrate(ms) }
+
+// ---------- Recitation correction ----------
+@Composable fun ReciteScreen(cfg:Cfg,theme:ThemeDef,ayahs:List<Ayah>,surahs:List<SurahInfo>){
+ val ctx=LocalContext.current
+ var surah by remember{mutableStateOf(cfg.i("reciteSurah",1))}
+ var ayahNum by remember{mutableStateOf(cfg.i("reciteAyah",1))}
+ val ayah=ayahs.firstOrNull{it.surah==surah&&it.ayah==ayahNum}?:ayahs.first()
+ val expected=remember(ayah){Arabic.words(ayah.text)}
+ var states by remember(ayah){mutableStateOf(List(expected.size){WordState.PENDING})}
+ var running by remember{mutableStateOf(false)}
+ var seconds by remember{mutableStateOf(0)}
+ var msg by remember{mutableStateOf("")}
+ var summary by remember{mutableStateOf<String?>(null)}
+ var pos by remember(ayah){mutableStateOf(0)}
+ val errCounts=remember{mutableMapOf<Int,Int>()}
+ val sensitivity=cfg.s("sensitivity","متوسطة")
+ val threshold=when(sensitivity){"منخفضة"->0.4f;"عالية"->0.85f;else->0.6f}
+ val engine=remember{AndroidSpeechEngine(ctx)}
+ val perm=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->
+  if(!granted)msg="يلزم إذن الميكروفون" }
+ LaunchedEffect(running){ while(running){delay(1000);seconds++} }
+ fun handle(heard:List<String>,conf:Float,final:Boolean){
+  val res=align(expected,heard.map{Arabic.normalize(it)},pos)
+  // false-positive reduction: error only after 2 consecutive or low confidence (final only records)
+  val newStates=states.toMutableList()
+  res.states.forEachIndexed{i,st-> if(st==WordState.CORRECT)newStates[i]=WordState.CORRECT
+   else if(st==WordState.ERROR||st==WordState.HESITANT){
+     errCounts[i]=(errCounts[i]?:0)+1
+     newStates[i]=if(errCounts[i]!!>=2||conf<threshold)WordState.ERROR else WordState.HESITANT } }
+  states=newStates; pos=res.position
+  if(final){
+   scope.launch{ res.errors.forEach{(idx,word,type)->
+     if((errCounts[idx]?:0)>=2||conf<threshold)
+      DAO.addError(RecError(surah=ayah.surah,ayah=ayah.ayah,word=word,type=type)) }
+    val st=DAO.stat(todayKey())?:DayStat(todayKey())
+    DAO.upsertStat(st.copy(words=st.words+pos,minutes=st.minutes+seconds/60)) }
+   val correct=states.count{it==WordState.CORRECT}
+   summary="الكلمات: $pos • الدقة: ${if(pos>0)correct*100/maxOf(pos,1) else 0}% • المدة: $seconds ثانية • الأخطاء: ${states.count{it==WordState.ERROR}}"
+   val firstErr=states.indexOfFirst{it==WordState.ERROR}
+   if(firstErr>=0)msg="انتبه للنطق: الصحيح «${ayah.text.split(" ").getOrNull(firstErr)?:""}»"
+   if(pos>=expected.size){ // next ayah
+     val next=ayahs.getOrNull(ayahs.indexOf(ayah)+1)
+     if(next!=null){surah=next.surah;ayahNum=next.ayah;pos=0} }
+  }
+ }
+ Column(Modifier.fillMaxSize().padding(16.dp)){
+  Text("التلاوة والتصحيح",style=MaterialTheme.typography.headlineSmall,color=Cream)
+  Row(verticalAlignment=Alignment.CenterVertically){
+   Text("سورة",color=theme.text)
+   Slider(surah.toFloat(),{surah=it.toInt();ayahNum=1},valueRange=1f..114f,modifier=Modifier.weight(1f))
+   Text("$surah ${surahs.getOrNull(surah-1)?.name?:""}",color=Gold) }
+  Row(verticalAlignment=Alignment.CenterVertically){
+   Text("آية",color=theme.text)
+   Slider(ayahNum.toFloat(),{ayahNum=it.toInt()},valueRange=1f..(Ayah.COUNTS[surah-1]).toFloat(),modifier=Modifier.weight(1f))
+   Text("$ayahNum",color=Gold) }
+  if(msg.isNotBlank())Card(colors=CardDefaults.cardColors(containerColor=theme.card),
+   modifier=Modifier.fillMaxWidth()){Text(msg,Modifier.padding(12.dp),color=Color(0xFFFFC107))}
+  Box(Modifier.weight(1f).verticalScroll(rememberScrollState())){
+   AyahFlow(listOf(ayah),if(cfg.s("riwaya","warsh")=="warsh")warshFont else hafsFont,28f,-1,theme,true,
+    onLong={},wordStates=mapOf(ayah.global to states)) }
+  summary?.let{Text(it,color=theme.text)}
+  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
+   Text("الحساسية: $sensitivity",color=theme.text)
+   Text("%02d:%02d".format(seconds/60,seconds%60),color=theme.text)
+   Button(onClick={
+     if(running){running=false;engine.stop()}
+     else{
+      if(ContextCompat.checkSelfPermission(ctx,Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)
+       perm.launch(Manifest.permission.RECORD_AUDIO)
+      running=true;seconds=0;summary=null;msg=""
+      engine.start({h,c->handle(h,c,false)},{h,c->handle(h,c,true);running=false},{e->msg=e;running=false}) } },
+    colors=ButtonDefaults.buttonColors(containerColor=if(running)Color(0xFFE53935) else Color(0xFF2E9E4F)),
+    modifier=Modifier.size(72.dp),shape=CircleShape){
+    Icon(if(running)Icons.Default.Stop else Icons.Default.Mic,null,tint=Color.White) } }
+  WeakestList(theme){s,a->surah=s;ayahNum=a}
+ }
+}
+@Composable fun WeakestList(theme:ThemeDef,onReview:(Int,Int)->Unit){
+ val weak by DAO.weakest().collectAsState(initial=emptyList())
+ if(weak.isNotEmpty())Column{
+  Text("الآيات الأضعف",color=Gold,fontWeight=FontWeight.Bold)
+  weak.take(5).forEach{w->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+   Text("سورة ${w.surah} آية ${w.ayah} — ${w.c} خطأ",color=theme.text)
+   TextButton(onClick={onReview(w.surah,w.ayah)}){Text("راجع الآن")} } } }
+}
+
+// ---------- Memorization ----------
+@Composable fun MemorizeScreen(cfg:Cfg,theme:ThemeDef,ayahs:List<Ayah>,surahs:List<SurahInfo>){
+ val ctx=LocalContext.current
+ var surah by remember{mutableStateOf(1)}; var ayahNum by remember{mutableStateOf(1)}
+ var hide by remember{mutableStateOf(cfg.f("hideRatio",0.5f))}
+ var revealed by remember{mutableStateOf<Set<String>>(emptySet())}
+ val ayah=ayahs.firstOrNull{it.surah==surah&&it.ayah==ayahNum}?:ayahs.first()
+ val due by DAO.dueSrs(System.currentTimeMillis()).collectAsState(initial=emptyList())
+ val challengeAyah=ayahs[(Calendar.getInstance().get(Calendar.DAY_OF_YEAR)*37)%ayahs.size]
+ val challengeDone=cfg.s("challengeDone","")==todayKey()
+ LazyColumn(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+  item{Text("الحفظ والمراجعة",style=MaterialTheme.typography.headlineSmall,color=Cream)}
+  item{Card(colors=CardDefaults.cardColors(containerColor=theme.card),modifier=Modifier.fillMaxWidth()){
+   Column(Modifier.padding(12.dp)){
+    Text("تحدي اليوم ${if(challengeDone)"✓ منجز" else ""}",color=Gold,fontWeight=FontWeight.Bold)
+    Text("${surahs.getOrNull(challengeAyah.surah-1)?.name} ${challengeAyah.ayah}: ${challengeAyah.text}",color=theme.text)
+    Button(onClick={save("challengeDone",todayKey())
+     scope.launch{val st=DAO.stat(todayKey())?:DayStat(todayKey());DAO.upsertStat(st.copy(memorized=st.memorized+1))}}){Text("أنجزت التحدي")} } }}
+  item{Text("مراجعة اليوم (${due.size})",color=Gold,fontWeight=FontWeight.Bold)}
+  items(due.take(10)){c->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+   Text("سورة ${c.surah} آية ${c.ayah}",color=theme.text)
+   Row{listOf("نسيت" to 1,"جيد" to 4,"ممتاز" to 5).forEach{(t,q)->
+    TextButton(onClick={val(e,i,r)=sm2(c.ease,c.interval,c.reps,q)
+     scope.launch{DAO.upsertSrs(c.copy(ease=e,interval=i,reps=r,due=System.currentTimeMillis()+i*86400000L))}}){Text(t)} } } } }
+  item{
+   Row(verticalAlignment=Alignment.CenterVertically){Text("سورة $surah",color=theme.text)
+    Slider(surah.toFloat(),{surah=it.toInt();ayahNum=1},valueRange=1f..114f,modifier=Modifier.weight(1f))}
+   Row(verticalAlignment=Alignment.CenterVertically){Text("آية $ayahNum",color=theme.text)
+    Slider(ayahNum.toFloat(),{ayahNum=it.toInt()},valueRange=1f..Ayah.COUNTS[surah-1].toFloat(),modifier=Modifier.weight(1f))}
+   Text("إخفاء: ${(hide*100).toInt()}%",color=theme.text)
+   Row{listOf(0f,0.25f,0.5f,0.75f,1f).forEach{h->
+    FilterChip(hide==h,{hide=h;saveF("hideRatio",h);revealed=emptySet()},label={Text("${(h*100).toInt()}%")}) } }
+   AyahFlow(listOf(ayah),warshFont,28f,-1,theme,true,onLong={},hideRatio=hide,revealed=revealed,
+    onWordTap={a,_-> // reveal all words of ayah progressively
+     val words=a.text.split(" ").indices.map{"${a.global}:$it"}
+     val next=words.firstOrNull{it !in revealed}; if(next!=null)revealed=revealed+next })
+   Row{
+    Button(onClick={scope.launch{DAO.upsertSrs(SrsCard("${ayah.surah}:${ayah.ayah}",ayah.surah,ayah.ayah))
+     Toast.makeText(ctx,"أُضيفت لمقطع الحفظ والمراجعة",Toast.LENGTH_SHORT).show()}}){Text("احفظ هذه الآية")}
+    Spacer(Modifier.width(8.dp))
+    OutlinedButton(onClick={revealed=emptySet()}){Text("إعادة الإخفاء")} }
+  }
+ }
+}
+
+// ---------- Adhkar / Tasbih ----------
+@Composable fun AdhkarScreen(theme:ThemeDef){
+ val ctx=LocalContext.current
+ val items=remember{try{val arr=JSONArray(ctx.assets.open("adhkar/adhkar.json").bufferedReader().readText())
+  (0 until arr.length()).map{val o=arr.getJSONObject(it);Triple(o.getString("category"),o.getString("text"),o.getInt("count"))}}
+  catch(e:Exception){emptyList()}}
+ var cat by remember{mutableStateOf("الصباح")}
+ val counts=remember{mutableStateMapOf<String,Int>()}
+ Column(Modifier.fillMaxSize().padding(16.dp)){
+  Text("الأذكار",style=MaterialTheme.typography.headlineSmall,color=Cream)
+  LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+   items(items.map{it.first}.distinct()){c->FilterChip(cat==c,{cat=c},label={Text(c)})} }
+  LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)){
+   items(items.filter{it.first==cat}){(c,text,target)->
+    val key="$c:$text"; val n=counts[key]?:0
+    Card(onClick={val v=n+1;counts[key]=v;if(v>=target)vibrate(ctx,120)},
+     colors=CardDefaults.cardColors(containerColor=theme.card),modifier=Modifier.fillMaxWidth()){
+     Column(Modifier.padding(16.dp)){
+      Text(text,color=theme.text,fontSize=20.sp)
+      Text("$n / $target ${if(n>=target)"✓" else ""}",color=Gold) } } } }
+  TextButton(onClick={counts.clear()}){Text("إعادة ضبط اليوم")} }
+}
+@Composable fun TasbihScreen(theme:ThemeDef){
+ val ctx=LocalContext.current
+ var n by remember{mutableStateOf(ctx.getSharedPreferences("tasbih",0).getInt("total",0))}
+ var target by remember{mutableStateOf(33)}
+ Column(Modifier.fillMaxSize().padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,
+  verticalArrangement=Arrangement.Center){
+  Text("السبحة الإلكترونية",style=MaterialTheme.typography.headlineSmall,color=Cream)
+  Row{listOf(33,100,500).forEach{t->FilterChip(target==t,{target=t},label={Text("$t")})}}
+  Spacer(Modifier.height(24.dp))
+  Button(onClick={n++;ctx.getSharedPreferences("tasbih",0).edit().putInt("total",n).apply()
+    if(n%target==0)vibrate(ctx,150)},
+   modifier=Modifier.size(200.dp),shape=CircleShape,
+   colors=ButtonDefaults.buttonColors(containerColor=theme.card)){
+   Text("$n",fontSize=48.sp,color=Gold) }
+  Text("الهدف $target • الإجمالي محفوظ",color=theme.text)
+  TextButton(onClick={n=0;ctx.getSharedPreferences("tasbih",0).edit().putInt("total",0).apply()}){Text("تصفير")} }
+}
+
+// ---------- Prayer ----------
+@Composable fun PrayerScreen(cfg:Cfg,theme:ThemeDef){
+ val ctx=LocalContext.current
+ var city by remember{mutableStateOf(CITIES[0])}
+ var method by remember{mutableStateOf(0)}
+ var lat by remember{mutableStateOf(city.lat)}; var lng by remember{mutableStateOf(city.lng)}
+ var now by remember{mutableStateOf(System.currentTimeMillis())}
+ LaunchedEffect(Unit){while(true){delay(1000);now=System.currentTimeMillis()}}
+ val cal=Calendar.getInstance(); val tz=cal.timeZone.getOffset(now)/3600000.0
+ val times=prayerTimes(lat,lng,tz,cal.get(Calendar.YEAR),cal.get(Calendar.MONTH)+1,cal.get(Calendar.DAY_OF_MONTH),METHODS[method])
+ val (nextName,nextAt)=remember(now/60000,lat,lng,method){PrayerStore.save(ctx,lat,lng,method);PrayerStore.next(ctx)}
+ val hijri=remember{val h=IslamicCalendar();"${h.get(Calendar.DAY_OF_MONTH)}/${h.get(Calendar.MONTH)+1}/${h.get(Calendar.YEAR)} هـ"}
+ val perm=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){}
+ Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
+  verticalArrangement=Arrangement.spacedBy(8.dp)){
+  Text("مواقيت الصلاة",style=MaterialTheme.typography.headlineSmall,color=Cream)
+  Text("الهجري: $hijri",color=Gold)
+  Card(colors=CardDefaults.cardColors(containerColor=theme.card),modifier=Modifier.fillMaxWidth()){
+   Column(Modifier.padding(16.dp)){
+    Text("الصلاة القادمة: $nextName",color=theme.text,fontSize=20.sp,fontWeight=FontWeight.Bold)
+    val diff=(nextAt-now)/1000
+    Text("بعد ${diff/3600} ساعة و${(diff%3600)/60} دقيقة و${diff%60} ثانية",color=Gold) } }
+  times.list().forEach{(name,h)->
+   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+    Text(name,color=if(name==nextName)Gold else theme.text,fontSize=20.sp)
+    Text(fmtTime(h,cfg.b("arabicDigits",true)),color=theme.text,fontSize=20.sp) } }
+  Text("حساب تقريبي، تحقق من مسجدك",color=theme.text.copy(alpha=0.7f),fontSize=13.sp)
+  Text("المدينة",color=Gold)
+  LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){items(CITIES){c->
+   FilterChip(city==c,{city=c;lat=c.lat;lng=c.lng},label={Text(c.name)})}}
+  Row{
+   Button(onClick={
+    perm.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.POST_NOTIFICATIONS))
+    val lm=ctx.getSystemService(LocationManager::class.java)
+    try{val loc=lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)?:lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+     if(loc!=null){lat=loc.latitude;lng=loc.longitude;Toast.makeText(ctx,"تم تحديد موقعك",Toast.LENGTH_SHORT).show()}
+     else Toast.makeText(ctx,"الموقع غير متاح بعد",Toast.LENGTH_SHORT).show()}catch(e:SecurityException){
+     Toast.makeText(ctx,"يلزم إذن الموقع",Toast.LENGTH_SHORT).show()} }){Text("موقعي GPS")}
+   Spacer(Modifier.width(8.dp))
+   Button(onClick={PrayerStore.save(ctx,lat,lng,method);PrayerStore.scheduleAll(ctx)
+    Toast.makeText(ctx,"تمت جدولة تنبيهات الأذان",Toast.LENGTH_SHORT).show()}){Text("تفعيل الأذان")} }
+  var latS by remember{mutableStateOf(lat.toString())}; var lngS by remember{mutableStateOf(lng.toString())}
+  Row{OutlinedTextField(latS,{latS=it},label={Text("خط العرض")},modifier=Modifier.weight(1f))
+   OutlinedTextField(lngS,{lngS=it},label={Text("خط الطول")},modifier=Modifier.weight(1f))
+   Button(onClick={lat=latS.toDoubleOrNull()?:lat;lng=lngS.toDoubleOrNull()?:lng}){Text("طبّق")}}
+  Text("طريقة الحساب",color=Gold)
+  METHODS.forEachIndexed{i,m->Row(verticalAlignment=Alignment.CenterVertically){
+   RadioButton(method==i,{method=i});Text(m.name,color=theme.text)}}
+  Text("تنبيه كل صلاة",color=Gold)
+  listOf("الفجر","الظهر","العصر","المغرب","العشاء").forEach{name->
+   var mode by remember{mutableStateOf(ctx.getSharedPreferences("prayer",0).getString("adhan_$name","صوت")?:"صوت")}
+   Row(verticalAlignment=Alignment.CenterVertically){
+    Text(name,color=theme.text,modifier=Modifier.width(70.dp))
+    listOf("صوت","اهتزاز","صامت").forEach{md->
+     FilterChip(mode==md,{mode=md;ctx.getSharedPreferences("prayer",0).edit().putString("adhan_$name",md).apply()},
+      label={Text(md)}) } } }
+ }
+}
+
+// ---------- Qibla ----------
+@Composable fun QiblaScreen(theme:ThemeDef){
+ val ctx=LocalContext.current
+ var azimuth by remember{mutableStateOf(0f)}
+ var accuracy by remember{mutableStateOf(SensorManager.SENSOR_STATUS_ACCURACY_HIGH)}
+ val (lat,lng,_)=remember{PrayerStore.load(ctx)}
+ val bearing=remember(lat,lng){qiblaBearing(lat,lng)}
+ DisposableEffect(Unit){
+  val sm=ctx.getSystemService(SensorManager::class.java)
+  val sensor=sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+  val listener=object:SensorEventListener{
+   var smooth=0f
+   override fun onSensorChanged(e:SensorEvent){
+    val r=FloatArray(9);SensorManager.getRotationMatrixFromVector(r,e.values)
+    val o=FloatArray(3);SensorManager.getOrientation(r,o)
+    var deg=Math.toDegrees(o[0].toDouble()).toFloat(); if(deg<0)deg+=360f
+    // low-pass with wrap handling
+    var diff=deg-smooth; if(diff>180)diff-=360; if(diff<-180)diff+=360
+    smooth=(smooth+diff*0.15f+360)%360; azimuth=smooth }
+   override fun onAccuracyChanged(s:Sensor?,a:Int){accuracy=a} }
+  if(sensor!=null)sm.registerListener(listener,sensor,SensorManager.SENSOR_DELAY_UI)
+  onDispose{sm.unregisterListener(listener)} }
+ val diff=((bearing-azimuth+540)%360)-180
+ val aligned=kotlin.math.abs(diff)<5
+ LaunchedEffect(aligned){if(aligned)vibrate(ctx,80)}
+ Column(Modifier.fillMaxSize().padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,
+  verticalArrangement=Arrangement.Center){
+  Text("القبلة",style=MaterialTheme.typography.headlineSmall,color=Cream)
+  Text("زاوية القبلة: ${bearing.toInt()}° • اتجاهك: ${azimuth.toInt()}°",color=theme.text)
+  if(accuracy<=SensorManager.SENSOR_STATUS_ACCURACY_LOW)
+   Text("حرّك الهاتف على شكل 8 لمعايرة البوصلة",color=Color(0xFFFFC107))
+  Box(Modifier.size(260.dp).clip(CircleShape).background(theme.card),contentAlignment=Alignment.Center){
+   Icon(Icons.Default.Navigation,null,tint=if(aligned)Color(0xFF4CAF50) else Gold,
+    modifier=Modifier.size(140.dp).rotate(diff.toFloat())) }
+  Text(if(aligned)"أنت متوجه نحو القبلة ✓" else "أدر الهاتف حتى يستقيم السهم",color=if(aligned)Color(0xFF4CAF50) else theme.text)
+ }
+}
+
+// ---------- Stats / Khatma ----------
+@Composable fun StatsScreen(theme:ThemeDef,ayahs:List<Ayah>){
+ val stats by DAO.stats().collectAsState(initial=emptyList())
+ val srsCount by DAO.srsCount().collectAsState(initial=0)
+ val errors by DAO.errors().collectAsState(initial=emptyList())
+ // streak
+ val days=stats.map{it.day}.toSet(); var streak=0
+ val cal=Calendar.getInstance()
+ while(true){val k=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(cal.time)
+  if(k in days){streak++;cal.add(Calendar.DAY_OF_YEAR,-1)}else break}
+ Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
+  verticalArrangement=Arrangement.spacedBy(10.dp)){
+  Text("الإحصائيات",style=MaterialTheme.typography.headlineSmall,color=Cream)
+  Text("آيات في الحفظ: $srsCount • أخطاء مسجلة: ${errors.size}",color=theme.text)
+  Text("السلسلة اليومية: $streak يوم",color=Gold)
+  Text("نشاط آخر 7 أيام (كلمات)",color=Gold,fontWeight=FontWeight.Bold)
+  val last7=stats.take(7).reversed(); val maxW=(last7.maxOfOrNull{it.words}?:1).coerceAtLeast(1)
+  Row(Modifier.fillMaxWidth().height(120.dp),horizontalArrangement=Arrangement.SpaceEvenly,
+   verticalAlignment=Alignment.Bottom){
+   last7.forEach{s->Column(horizontalAlignment=Alignment.CenterHorizontally){
+    Box(Modifier.width(28.dp).height((10+90*s.words/maxW).dp).background(Gold,RoundedCornerShape(6.dp)))
+    Text(s.day.takeLast(2),color=theme.text,fontSize=11.sp) } } }
+  Text("نسبة الحفظ لكل سورة (تقريبية من بطاقات المراجعة)",color=Gold,fontWeight=FontWeight.Bold)
+  Text("إجمالي الآيات المحفوظة $srsCount من 6236 (${srsCount*100/6236}%)",color=theme.text)
+  WeakestList(theme){_,_->}
+ }
+}
+@Composable fun KhatmaScreen(cfg:Cfg,theme:ThemeDef){
+ val ctx=LocalContext.current
+ var days by remember{mutableStateOf(cfg.i("khatmaDays",30))}
+ var wirdPages by remember{mutableStateOf(cfg.i("wirdPages",4))}
+ var wirdTime by remember{mutableStateOf(cfg.s("wirdTime","06:00"))}
+ val donePages=cfg.i("lastPage",1)
+ Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
+  verticalArrangement=Arrangement.spacedBy(10.dp)){
+  Text("الخطة والختمة",style=MaterialTheme.typography.headlineSmall,color=Cream)
+  Row{listOf(7,15,30,60).forEach{d->FilterChip(days==d,{days=d;saveI("khatmaDays",d)},label={Text("$d يوم")})}}
+  Text("صفحات يوميا للختمة: ${604/days} صفحة (تقريبا)",color=theme.text)
+  Text("تقدمك: صفحة $donePages من 604 (${donePages*100/604}%)",color=Gold)
+  LinearProgressIndicator(progress={donePages/604f},modifier=Modifier.fillMaxWidth(),color=Gold)
+  if(donePages>=604)Text("شارة: أول ختمة 🏅",color=Gold)
+  Text("الورد اليومي",color=Gold,fontWeight=FontWeight.Bold)
+  Row(verticalAlignment=Alignment.CenterVertically){
+   Text("صفحات: $wirdPages",color=theme.text)
+   Slider(wirdPages.toFloat(),{wirdPages=it.toInt();saveI("wirdPages",wirdPages)},valueRange=1f..40f,modifier=Modifier.weight(1f)) }
+  OutlinedTextField(wirdTime,{wirdTime=it},label={Text("وقت التذكير HH:mm")})
+  Button(onClick={save("wirdTime",wirdTime)
+   val parts=wirdTime.split(":"); val h=parts.getOrNull(0)?.toIntOrNull()?:6; val m=parts.getOrNull(1)?.toIntOrNull()?:0
+   val t=Calendar.getInstance().apply{set(Calendar.HOUR_OF_DAY,h);set(Calendar.MINUTE,m);set(Calendar.SECOND,0)
+    if(timeInMillis<=System.currentTimeMillis())add(Calendar.DAY_OF_YEAR,1)}
+   val am=ctx.getSystemService(AlarmManager::class.java)
+   val pi=PendingIntent.getBroadcast(ctx,777,Intent(ctx,AlarmReceiver::class.java).putExtra("name","الورد اليومي"),
+    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+   try{am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,t.timeInMillis,pi)}
+   catch(e:Exception){am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,t.timeInMillis,pi)}
+   Toast.makeText(ctx,"تم ضبط تذكير الورد",Toast.LENGTH_SHORT).show()}){Text("ضبط التذكير")}
+ }
+}
+
+// ---------- Settings ----------
+@Composable fun SettingsScreen(cfg:Cfg,theme:ThemeDef){
+ val ctx=LocalContext.current
+ val riwaya=cfg.s("riwaya","warsh")
+ val reciters=remember(riwaya){QuranRepo.reciters(ctx).filter{it.riwaya==riwaya}}
+ var downloadMsg by remember{mutableStateOf("")}
+ val exportLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
+  if(uri!=null)scope.launch(Dispatchers.IO){
+   val marks=DAO.bookmarks()
+   // snapshot via first emission
+   val list=marks.first()
+   val arr=JSONArray(); list.forEach{arr.put(JSONObject().put("surah",it.surah).put("ayah",it.ayah).put("note",it.note).put("favorite",it.favorite))}
+   val json=JSONObject().put("bookmarks",arr)
+    .put("lastPage",cfg.i("lastPage",1)).put("riwaya",riwaya)
+   ctx.contentResolver.openOutputStream(uri)?.use{it.write(json.toString().toByteArray())}
+   withContext(Dispatchers.Main){Toast.makeText(ctx,"تم التصدير",Toast.LENGTH_SHORT).show()} } }
+ val importLauncher=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+  if(uri!=null)scope.launch(Dispatchers.IO){
+   try{val txt=ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.readText()?:""
+    val json=JSONObject(txt); val arr=json.optJSONArray("bookmarks")?:JSONArray()
+    for(i in 0 until arr.length()){val o=arr.getJSONObject(i)
+     DAO.addBookmark(Bookmark(surah=o.getInt("surah"),ayah=o.getInt("ayah"),note=o.optString("note"),favorite=o.optBoolean("favorite")))}
+    withContext(Dispatchers.Main){Toast.makeText(ctx,"تمت الاستعادة",Toast.LENGTH_SHORT).show()}
+   }catch(e:Exception){withContext(Dispatchers.Main){Toast.makeText(ctx,"ملف غير صالح",Toast.LENGTH_SHORT).show()}} } }
+ Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
+  verticalArrangement=Arrangement.spacedBy(10.dp)){
+  Text("الإعدادات",style=MaterialTheme.typography.headlineSmall,color=Cream)
+  Text("الرواية",color=Gold,fontWeight=FontWeight.Bold)
+  Row{listOf("warsh" to "ورش عن نافع","hafs" to "حفص عن عاصم").forEach{(v,t)->
+   FilterChip(riwaya==v,{save("riwaya",v);saveI("reciter",0)},label={Text(t)})}}
+  Text("القارئ (${if(riwaya=="warsh")"قرّاء ورش فقط" else "قرّاء حفص فقط"})",color=Gold,fontWeight=FontWeight.Bold)
+  reciters.forEachIndexed{i,r->Row(verticalAlignment=Alignment.CenterVertically){
+   RadioButton(cfg.i("reciter",0)==i,{saveI("reciter",i)})
+   Text(r.name+(if(r.urlTemplate.isBlank())" — ضع روابطه في reciters.json" else ""),color=theme.text)}}
+  Text("تحميل سورة أوفلاين",color=Gold,fontWeight=FontWeight.Bold)
+  var dlSurah by remember{mutableStateOf(1)}
+  Row(verticalAlignment=Alignment.CenterVertically){
+   Text("سورة $dlSurah",color=theme.text)
+   Slider(dlSurah.toFloat(),{dlSurah=it.toInt()},valueRange=1f..114f,modifier=Modifier.weight(1f))
+   Button(onClick={
+    val rec=reciters.getOrNull(cfg.i("reciter",0))
+    if(rec==null||rec.urlTemplate.isBlank()){downloadMsg="لا روابط صوت لهذه الرواية بعد"}
+    else scope.launch(Dispatchers.IO){
+     val ayahs=QuranRepo.load(ctx,riwaya)?.filter{it.surah==dlSurah}?:emptyList()
+     val dir=File(ctx.filesDir,"audio/$riwaya/${rec.name.hashCode()}").apply{mkdirs()}
+     var done=0
+     for(a in ayahs){ val f=File(dir,"${a.global}.mp3")
+      if(!f.exists())try{URL(rec.url(a)).openStream().use{input->f.outputStream().use{input.copyTo(it)}}}catch(e:Exception){}
+      done++; withContext(Dispatchers.Main){downloadMsg="تحميل $done/${ayahs.size}"} }
+     withContext(Dispatchers.Main){downloadMsg="اكتمل تحميل سورة $dlSurah (${ayahs.size} آية) في ${dir.name}"} } }){Text("حمّل")} }
+  if(downloadMsg.isNotBlank())Text(downloadMsg,color=theme.text)
+  TextButton(onClick={val dir=File(ctx.filesDir,"audio");val size=dir.walkTopDown().filter{it.isFile}.sumOf{it.length()}
+   downloadMsg="حجم التحميلات: ${size/1024} KB — اضغط حذف لمسحها"}){Text("إدارة التحميلات")}
+  TextButton(onClick={File(ctx.filesDir,"audio").deleteRecursively();downloadMsg="حُذفت التحميلات"}){Text("حذف التحميلات")}
+  Text("الخط",color=Gold,fontWeight=FontWeight.Bold)
+  Row{listOf("riwaya" to "خط الرواية","naskh" to "نسخ بسيط").forEach{(v,t)->
+   FilterChip(cfg.s("font","riwaya")==v,{save("font",v)},label={Text(t)})}}
+  Text("حجم الخط",color=Gold,fontWeight=FontWeight.Bold)
+  Row{listOf("صغير" to 20f,"متوسط" to 24f,"كبير" to 30f,"كبير جدا" to 36f).forEach{(t,v)->
+   FilterChip(cfg.f("fontSize",24f)==v,{saveF("fontSize",v)},label={Text(t)})}}
+  Slider(cfg.f("fontSize",24f),{saveF("fontSize",it)},valueRange=18f..40f)
+  Text("وضع العرض",color=Gold,fontWeight=FontWeight.Bold)
+  Row{listOf("pager" to "صفحات مصحف","scroll" to "تمرير متواصل").forEach{(v,t)->
+   FilterChip(cfg.s("viewMode","pager")==v,{save("viewMode",v)},label={Text(t)})}}
+  Text("المظهر",color=Gold,fontWeight=FontWeight.Bold)
+  Row{THEMES.forEachIndexed{i,t->FilterChip(cfg.i("theme",0)==i,{saveI("theme",i)},label={Text(t.name)})}}
+  Text("حساسية التصحيح",color=Gold,fontWeight=FontWeight.Bold)
+  Row{listOf("منخفضة","متوسطة","عالية").forEach{s->
+   FilterChip(cfg.s("sensitivity","متوسطة")==s,{save("sensitivity",s)},label={Text(s)})}}
+  Text("تكرار الآية (مرات)",color=Gold,fontWeight=FontWeight.Bold)
+  Row{listOf(1,3,5,10).forEach{n->FilterChip(cfg.i("repeat",3)==n,{saveI("repeat",n)},label={Text("$n")})}}
+  Text("مؤقت النوم",color=Gold,fontWeight=FontWeight.Bold)
+  Row{listOf(0 to "بدون",15 to "15د",30 to "30د",60 to "60د").forEach{(m,t)->
+   FilterChip(cfg.i("sleepMin",0)==m,{saveI("sleepMin",m)
+    if(m>0)scope.launch{delay(m*60000L);com.barbar.tilawa.audio.AudioCtl.pause()}},label={Text(t)})}}
+  Row(verticalAlignment=Alignment.CenterVertically){
+   Text("أرقام عربية ١٢٣",color=theme.text,modifier=Modifier.weight(1f))
+   Switch(cfg.b("arabicDigits",true),{saveB("arabicDigits",it)})}
+  Text("النسخ الاحتياطي",color=Gold,fontWeight=FontWeight.Bold)
+  Row{Button(onClick={exportLauncher.launch("tilawa-backup.json")}){Text("تصدير")}
+   Spacer(Modifier.width(8.dp))
+   OutlinedButton(onClick={importLauncher.launch(arrayOf("application/json"))}){Text("استعادة")}}
+  Text("مصدر النص",color=Gold,fontWeight=FontWeight.Bold)
+  Text("حفص: Tanzil عبر AlQuran Cloud (quran-uthmani). ورش: fawazahmed0 Quran API (ara-quranwarsh). التفسير الميسر والترجمة: AlQuran Cloud.",color=theme.text)
+  Text("حول التطبيق",color=Gold,fontWeight=FontWeight.Bold)
+  Text("تلاوة 1.0 — بلا إعلانات، بلا تتبع، بياناتك محلية.",color=theme.text)
+ }
+}

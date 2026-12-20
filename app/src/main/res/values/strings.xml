@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+<string name="app_name">تلاوة</string>
+<string name="home">الرئيسية</string>
+<string name="mushaf">المصحف</string>
+<string name="search">البحث</string>
+<string name="adhkar">الأذكار</string>
+<string name="settings">الإعدادات</string>
+<string name="appearance">المظهر</string>
+<string name="continue_reading">متابعة القراءة</string>
+<string name="surahs">السور</string>
+<string name="juz_pages">الأجزاء والصفحات</string>
+<string name="bookmarks">العلامات</string>
+<string name="memorization">الحفظ والمراجعة</string>
+<string name="recitation">التلاوة والتصحيح</string>
+<string name="prayer_times">مواقيت الصلاة</string>
+<string name="tasbih">السبحة</string>
+<string name="qibla">القبلة</string>
+<string name="statistics">الإحصائيات</string>
+<string name="missing_file">ملف الرواية ناقص</string>
+<string name="source_text">مصدر النص</string>
+<string name="about">حول التطبيق</string>
+<string name="backup">النسخ الاحتياطي</string>
+<string name="weakest">الآيات الأضعف</string>
+<string name="review_today">مراجعة اليوم</string>
+<string name="daily_challenge">تحدي اليوم</string>
+<string name="khatma">الخطة والختمة</string>
+<string name="approx_note">حساب تقريبي، تحقق من مسجدك</string>
+</resources>

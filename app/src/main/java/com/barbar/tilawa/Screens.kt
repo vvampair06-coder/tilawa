@@ -239,7 +239,8 @@ fun vibrate(ctx:Context,ms:Long=60){
    val mushafPct=if(cfg.i("totalReciteAyahs",0)>0)" • ما يعادل من المصحف: ${cfg.i("totalReciteAyahs",0)*1000/6236/10}.${cfg.i("totalReciteAyahs",0)*1000/6236%10}%" else ""
    val juzEquiv=if(cfg.i("totalReciteAyahs",0)>0)" • ما يعادل من الأجزاء: ${cfg.i("totalReciteAyahs",0)*300/6236/10}.${cfg.i("totalReciteAyahs",0)*300/6236%10} جزء" else ""
    val pageEquiv=if(cfg.i("totalReciteAyahs",0)>0)" • ما يعادل من الصفحات: ${cfg.i("totalReciteAyahs",0)*6040/6236/10}.${cfg.i("totalReciteAyahs",0)*6040/6236%10} صفحة" else ""
-   Text("المجموع: ${cfg.i("totalReciteAyahs",0)} آية • جلسات: $sess$avgPart • أفضل دقة: ${cfg.i("bestAccuracy",0)}%$overall • دقائق التسميع: $totMin • أفضل سلسلة: ${cfg.i("bestStreakEver",0)}$bestSess$bestDay$bestPace$avgPace$avgDur$bestDur$errRate$totWords$avgWords$avgErr$avgCorrect$avgDayMin$avgDayCorrect$avgDaySess$avgDayErr$avgDayWords$totHours$ayahPerMin$secPerAyah$mushafPct$juzEquiv$pageEquiv",
+   val hizbEquiv=if(cfg.i("totalReciteAyahs",0)>0)" • ما يعادل من الأحزاب: ${cfg.i("totalReciteAyahs",0)*600/6236/10}.${cfg.i("totalReciteAyahs",0)*600/6236%10} حزب" else ""
+   Text("المجموع: ${cfg.i("totalReciteAyahs",0)} آية • جلسات: $sess$avgPart • أفضل دقة: ${cfg.i("bestAccuracy",0)}%$overall • دقائق التسميع: $totMin • أفضل سلسلة: ${cfg.i("bestStreakEver",0)}$bestSess$bestDay$bestPace$avgPace$avgDur$bestDur$errRate$totWords$avgWords$avgErr$avgCorrect$avgDayMin$avgDayCorrect$avgDaySess$avgDayErr$avgDayWords$totHours$ayahPerMin$secPerAyah$mushafPct$juzEquiv$pageEquiv$hizbEquiv",
     color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp)) }
   if(!running&&sessionMistakes.isNotEmpty())
    Text("أخطاء الجلسة: "+sessionMistakes.joinToString(" • "),color=Color(0xFFFF9800),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))

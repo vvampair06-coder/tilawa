@@ -193,12 +193,15 @@ fun vibrate(ctx:Context,ms:Long=60){
    val bestDayStreak=if(cfg.i("bestDayStreak",0)>cfg.i("reciteDayStreak",0))" • أطول سلسلة: ${cfg.i("bestDayStreak",0)} يوم" else ""
    Text("اليوم: $todayAyahs آية • سلسلة أيام التسميع: ${cfg.i("reciteDayStreak",0)}$bestDayStreak$goalPart",
     color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp)) }
-  if(!running&&cfg.s("reciteWeek","").isNotBlank()){
+  if(!running&&(cfg.s("reciteWeek","").isNotBlank()||cfg.i("weeklyReciteGoal",100)>0)){
    // Ayahs recited over the last 7 days (today included), from the saved day map.
    val since=dayKeyAgo(6)
    val weekAyahs=cfg.s("reciteWeek","").split(",").mapNotNull{part->
     val kv=part.split(":"); if(kv.size==2&&kv[0]>=since)kv[1].toIntOrNull() else null}.sum()
-   if(weekAyahs>0)Text("آخر ٧ أيام: $weekAyahs آية",
+   val weeklyGoal=cfg.i("weeklyReciteGoal",100)
+   val weekGoalPart=if(weeklyGoal<=0)"" else if(weekAyahs>=weeklyGoal)" • هدف الأسبوع تحقق ✓"
+    else " • هدف الأسبوع: $weekAyahs/$weeklyGoal (باقي ${weeklyGoal-weekAyahs})"
+   if(weekAyahs>0||weeklyGoal>0)Text("آخر ٧ أيام: $weekAyahs آية$weekGoalPart",
     color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp)) }
   if(!running&&cfg.i("totalReciteSessions",0)>0){
    val totC=cfg.i("totalCorrectWords",0); val totE=cfg.i("totalErrorWords",0)
@@ -618,6 +621,9 @@ fun vibrate(ctx:Context,ms:Long=60){
   Text("هدف اليوم في التسميع (آيات)",color=Gold,fontWeight=FontWeight.Bold)
   Row{listOf(0 to "بدون",10 to "10",20 to "20",30 to "30",50 to "50").forEach{(n,t)->
    FilterChip(cfg.i("dailyReciteGoal",20)==n,{saveI("dailyReciteGoal",n)},label={Text(t)})}}
+  Text("هدف الأسبوع في التسميع (آيات)",color=Gold,fontWeight=FontWeight.Bold)
+  Row{listOf(0 to "بدون",50 to "50",100 to "100",150 to "150",200 to "200").forEach{(n,t)->
+   FilterChip(cfg.i("weeklyReciteGoal",100)==n,{saveI("weeklyReciteGoal",n)},label={Text(t)})}}
   Text("تكرار الآية (مرات)",color=Gold,fontWeight=FontWeight.Bold)
   Row{listOf(1,3,5,10).forEach{n->FilterChip(cfg.i("repeat",3)==n,{saveI("repeat",n)},label={Text("$n")})}}
   Text("مؤقت النوم",color=Gold,fontWeight=FontWeight.Bold)

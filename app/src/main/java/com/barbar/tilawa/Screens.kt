@@ -229,7 +229,14 @@ fun vibrate(ctx:Context,ms:Long=60){
    val avgErr=if(sess>0&&totE>0)" • متوسط أخطاء الجلسة: ${totE/sess}" else ""
    val avgCorrect=if(sess>0&&totC>0)" • متوسط صحيحة الجلسة: ${totC/sess}" else ""
    val avgDayMin=if(cfg.i("totalReciteDays",0)>0&&totMin>0)" • متوسط دقائق اليوم: ${totMin/cfg.i("totalReciteDays",1)}" else ""
-   Text("المجموع: ${cfg.i("totalReciteAyahs",0)} آية • جلسات: $sess$avgPart • أفضل دقة: ${cfg.i("bestAccuracy",0)}%$overall • دقائق التسميع: $totMin • أفضل سلسلة: ${cfg.i("bestStreakEver",0)}$bestSess$bestDay$bestPace$avgPace$avgDur$bestDur$errRate$totWords$avgWords$avgErr$avgCorrect$avgDayMin",
+   val avgDayCorrect=if(cfg.i("totalReciteDays",0)>0&&totC>0)" • متوسط صحيحة اليوم: ${totC/cfg.i("totalReciteDays",1)}" else ""
+   val avgDaySess=if(cfg.i("totalReciteDays",0)>0&&sess>0)" • متوسط جلسات اليوم: ${sess*10/cfg.i("totalReciteDays",1)/10}.${sess*10/cfg.i("totalReciteDays",1)%10}" else ""
+   val avgDayErr=if(cfg.i("totalReciteDays",0)>0&&totE>0)" • متوسط أخطاء اليوم: ${totE/cfg.i("totalReciteDays",1)}" else ""
+   val avgDayWords=if(cfg.i("totalReciteDays",0)>0&&totC+totE>0)" • متوسط كلمات اليوم: ${(totC+totE)/cfg.i("totalReciteDays",1)}" else ""
+   val totHours=if(totSec>=3600)" • وقت التسميع الكلي: ${totSec/3600}:${((totSec%3600)/60).toString().padStart(2,'0')} ساعة" else ""
+   val ayahPerMin=if(totSec>=60&&cfg.i("totalReciteAyahs",0)>0)" • آيات لكل دقيقة: ${cfg.i("totalReciteAyahs",0)*600/totSec/10}.${cfg.i("totalReciteAyahs",0)*600/totSec%10}" else ""
+   val secPerAyah=if(totSec>0&&cfg.i("totalReciteAyahs",0)>0)" • ثواني لكل آية: ${totSec/cfg.i("totalReciteAyahs",1)}" else ""
+   Text("المجموع: ${cfg.i("totalReciteAyahs",0)} آية • جلسات: $sess$avgPart • أفضل دقة: ${cfg.i("bestAccuracy",0)}%$overall • دقائق التسميع: $totMin • أفضل سلسلة: ${cfg.i("bestStreakEver",0)}$bestSess$bestDay$bestPace$avgPace$avgDur$bestDur$errRate$totWords$avgWords$avgErr$avgCorrect$avgDayMin$avgDayCorrect$avgDaySess$avgDayErr$avgDayWords$totHours$ayahPerMin$secPerAyah",
     color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp)) }
   if(!running&&sessionMistakes.isNotEmpty())
    Text("أخطاء الجلسة: "+sessionMistakes.joinToString(" • "),color=Color(0xFFFF9800),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))

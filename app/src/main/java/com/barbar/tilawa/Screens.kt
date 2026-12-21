@@ -243,7 +243,9 @@ fun vibrate(ctx:Context,ms:Long=60){
    val rubEquiv=if(cfg.i("totalReciteAyahs",0)>0)" • ما يعادل من أرباع الأحزاب: ${cfg.i("totalReciteAyahs",0)*2400/6236/10}.${cfg.i("totalReciteAyahs",0)*2400/6236%10} ربع" else ""
    val surahEquiv=if(cfg.i("totalReciteAyahs",0)>0)" • ما يعادل من السور: ${cfg.i("totalReciteAyahs",0)*1140/6236/10}.${cfg.i("totalReciteAyahs",0)*1140/6236%10} سورة" else ""
    val khatmaLeft=when{cfg.i("totalReciteAyahs",0)>=6236->" • ختمات كاملة: ${cfg.i("totalReciteAyahs",0)/6236}";cfg.i("totalReciteAyahs",0)>0->" • باقي لختمة كاملة: ${6236-cfg.i("totalReciteAyahs",0)} آية";else->""}
-   Text("المجموع: ${cfg.i("totalReciteAyahs",0)} آية • جلسات: $sess$avgPart • أفضل دقة: ${cfg.i("bestAccuracy",0)}%$overall • دقائق التسميع: $totMin • أفضل سلسلة: ${cfg.i("bestStreakEver",0)}$bestSess$bestDay$bestPace$avgPace$avgDur$bestDur$errRate$totWords$avgWords$avgErr$avgCorrect$avgDayMin$avgDayCorrect$avgDaySess$avgDayErr$avgDayWords$totHours$ayahPerMin$secPerAyah$mushafPct$juzEquiv$pageEquiv$hizbEquiv$rubEquiv$surahEquiv$khatmaLeft",
+   val khatmaDays=if(cfg.i("totalReciteAyahs",0)>0&&cfg.i("totalReciteDays",0)>0)
+    " • بهذا المعدل تختم بعد: ${((6236-cfg.i("totalReciteAyahs",0)%6236)*cfg.i("totalReciteDays",0)+cfg.i("totalReciteAyahs",0)-1)/cfg.i("totalReciteAyahs",1)} يوم" else ""
+   Text("المجموع: ${cfg.i("totalReciteAyahs",0)} آية • جلسات: $sess$avgPart • أفضل دقة: ${cfg.i("bestAccuracy",0)}%$overall • دقائق التسميع: $totMin • أفضل سلسلة: ${cfg.i("bestStreakEver",0)}$bestSess$bestDay$bestPace$avgPace$avgDur$bestDur$errRate$totWords$avgWords$avgErr$avgCorrect$avgDayMin$avgDayCorrect$avgDaySess$avgDayErr$avgDayWords$totHours$ayahPerMin$secPerAyah$mushafPct$juzEquiv$pageEquiv$hizbEquiv$rubEquiv$surahEquiv$khatmaLeft$khatmaDays",
     color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp)) }
   if(!running&&sessionMistakes.isNotEmpty())
    Text("أخطاء الجلسة: "+sessionMistakes.joinToString(" • "),color=Color(0xFFFF9800),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))

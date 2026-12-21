@@ -205,7 +205,8 @@ fun vibrate(ctx:Context,ms:Long=60){
    val totSec=cfg.i("totalReciteSeconds",0)
    val totMin=if(totSec>0)totSec/60 else cfg.i("totalReciteMinutes",0)
    val bestSess=if(cfg.i("bestSessionAyahs",0)>0)" • أطول جلسة: ${cfg.i("bestSessionAyahs",0)} آية" else ""
-   Text("المجموع: ${cfg.i("totalReciteAyahs",0)} آية • جلسات: ${cfg.i("totalReciteSessions",0)} • أفضل دقة: ${cfg.i("bestAccuracy",0)}%$overall • دقائق التسميع: $totMin • أفضل سلسلة: ${cfg.i("bestStreakEver",0)}$bestSess",
+   val bestDay=if(cfg.i("bestDayAyahs",0)>0)" • أحسن يوم: ${cfg.i("bestDayAyahs",0)} آية" else ""
+   Text("المجموع: ${cfg.i("totalReciteAyahs",0)} آية • جلسات: ${cfg.i("totalReciteSessions",0)} • أفضل دقة: ${cfg.i("bestAccuracy",0)}%$overall • دقائق التسميع: $totMin • أفضل سلسلة: ${cfg.i("bestStreakEver",0)}$bestSess$bestDay",
     color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp)) }
   if(!running&&sessionMistakes.isNotEmpty())
    Text("أخطاء الجلسة: "+sessionMistakes.joinToString(" • "),color=Color(0xFFFF9800),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
@@ -243,9 +244,12 @@ fun vibrate(ctx:Context,ms:Long=60){
        saveI("prevAccuracy",accuracy)
        // Daily recitation streak + today's ayahs (empty sessions do not count).
        val today=todayKey(); val lastDay=cfg.s("lastReciteDay","")
+       val todayTotal=if(lastDay!=today)sessionAyahs else cfg.i("todayReciteAyahs",0)+sessionAyahs
        if(lastDay!=today){saveI("reciteDayStreak",if(lastDay==yesterdayKey())cfg.i("reciteDayStreak",0)+1 else 1)
-        saveI("todayReciteAyahs",sessionAyahs);save("lastReciteDay",today)}
-       else saveI("todayReciteAyahs",cfg.i("todayReciteAyahs",0)+sessionAyahs)
+        save("lastReciteDay",today)}
+       saveI("todayReciteAyahs",todayTotal)
+       // Best single day record (most ayahs recited in one day).
+       if(todayTotal>cfg.i("bestDayAyahs",0))saveI("bestDayAyahs",todayTotal)
        // Last-7-days ayahs map "yyyy-MM-dd:n,...", pruned to the week window.
        val since=dayKeyAgo(6)
        val week=mutableMapOf<String,Int>()

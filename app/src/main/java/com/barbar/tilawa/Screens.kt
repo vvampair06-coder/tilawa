@@ -188,7 +188,9 @@ fun vibrate(ctx:Context,ms:Long=60){
    Text("اليوم: ${if(cfg.s("lastReciteDay","")==todayKey())cfg.i("todayReciteAyahs",0) else 0} آية • سلسلة أيام التسميع: ${cfg.i("reciteDayStreak",0)}",
     color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
   if(!running&&cfg.i("totalReciteSessions",0)>0)
-   Text("المجموع: ${cfg.i("totalReciteAyahs",0)} آية • جلسات: ${cfg.i("totalReciteSessions",0)} • أفضل دقة: ${cfg.i("bestAccuracy",0)}% • دقائق التسميع: ${cfg.i("totalReciteMinutes",0)} • أفضل سلسلة: ${cfg.i("bestStreakEver",0)}",
+   val totC=cfg.i("totalCorrectWords",0); val totE=cfg.i("totalErrorWords",0)
+   val overall=if(totC+totE>0)" • الدقة العامة: ${totC*100/(totC+totE)}% (صحيحة: $totC • أخطاء: $totE)" else ""
+   Text("المجموع: ${cfg.i("totalReciteAyahs",0)} آية • جلسات: ${cfg.i("totalReciteSessions",0)} • أفضل دقة: ${cfg.i("bestAccuracy",0)}%$overall • دقائق التسميع: ${cfg.i("totalReciteMinutes",0)} • أفضل سلسلة: ${cfg.i("bestStreakEver",0)}",
     color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
   if(!running&&sessionMistakes.isNotEmpty())
    Text("أخطاء الجلسة: "+sessionMistakes.joinToString(" • "),color=Color(0xFFFF9800),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
@@ -215,6 +217,8 @@ fun vibrate(ctx:Context,ms:Long=60){
        if(accuracy>cfg.i("bestAccuracy",0))saveI("bestAccuracy",accuracy)
        if(bestStreak>cfg.i("bestStreakEver",0))saveI("bestStreakEver",bestStreak)
        saveI("totalReciteMinutes",cfg.i("totalReciteMinutes",0)+seconds/60)
+       saveI("totalCorrectWords",cfg.i("totalCorrectWords",0)+sessionCorrect)
+       saveI("totalErrorWords",cfg.i("totalErrorWords",0)+sessionErrors)
        saveI("prevAccuracy",accuracy)
        // Daily recitation streak + today's ayahs (empty sessions do not count).
        val today=todayKey(); val lastDay=cfg.s("lastReciteDay","")

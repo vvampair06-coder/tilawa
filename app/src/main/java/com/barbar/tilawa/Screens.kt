@@ -186,6 +186,8 @@ fun vibrate(ctx:Context,ms:Long=60){
   if(running&&hint.isNotBlank())Text("تلميح: $hint",color=Gold,fontSize=15.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=4.dp))
   if(!running&&msg.isBlank()&&cfg.s("lastSession","").isNotBlank())
    Text(cfg.s("lastSession",""),color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
+  if(!running&&cfg.s("sessionHistory","").isNotBlank())
+   Text("آخر الجلسات:\n"+cfg.s("sessionHistory",""),color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
   if(!running&&(cfg.i("reciteDayStreak",0)>0||cfg.i("dailyReciteGoal",20)>0)){
    val todayAyahs=if(cfg.s("lastReciteDay","")==todayKey())cfg.i("todayReciteAyahs",0) else 0
    val dailyGoal=cfg.i("dailyReciteGoal",20)
@@ -265,7 +267,11 @@ fun vibrate(ctx:Context,ms:Long=60){
         val kv=part.split(":")
         if(kv.size==2&&kv[0]>=since)week[kv[0]]=kv[1].toIntOrNull()?:0 }
        week[today]=(week[today]?:0)+sessionAyahs
-       save("reciteWeek",week.entries.sortedBy{it.key}.joinToString(","){"${it.key}:${it.value}"}) } }
+       save("reciteWeek",week.entries.sortedBy{it.key}.joinToString(","){"${it.key}:${it.value}"})
+       // Last-5 sessions history (newest first), shown on the idle recite screen.
+       val entry="$today • $sessionAyahs آية • دقة $accuracy% • "+"%02d:%02d".format(seconds/60,seconds%60)
+       val hist=(listOf(entry)+cfg.s("sessionHistory","").split("\n").filter{it.isNotBlank()}).take(5)
+       save("sessionHistory",hist.joinToString("\n")) } }
      else{
       if(ContextCompat.checkSelfPermission(ctx,Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
        perm.launch(Manifest.permission.RECORD_AUDIO);msg="وافق على الميكروفون ثم اضغط مرة أخرى"}

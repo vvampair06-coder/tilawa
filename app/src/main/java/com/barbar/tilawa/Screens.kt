@@ -226,7 +226,8 @@ fun vibrate(ctx:Context,ms:Long=60){
    val bestDur=if(bestDurSec>0)" • أطول جلسة وقتاً: ${bestDurSec/60}:${(bestDurSec%60).toString().padStart(2,'0')}" else ""
    val totWords=if(totC+totE>0)" • مجموع الكلمات: ${totC+totE}" else ""
    val avgWords=if(sess>0&&totC+totE>0)" • متوسط كلمات الجلسة: ${(totC+totE)/sess}" else ""
-   Text("المجموع: ${cfg.i("totalReciteAyahs",0)} آية • جلسات: $sess$avgPart • أفضل دقة: ${cfg.i("bestAccuracy",0)}%$overall • دقائق التسميع: $totMin • أفضل سلسلة: ${cfg.i("bestStreakEver",0)}$bestSess$bestDay$bestPace$avgPace$avgDur$bestDur$errRate$totWords$avgWords",
+   val avgErr=if(sess>0&&totE>0)" • متوسط أخطاء الجلسة: ${totE/sess}" else ""
+   Text("المجموع: ${cfg.i("totalReciteAyahs",0)} آية • جلسات: $sess$avgPart • أفضل دقة: ${cfg.i("bestAccuracy",0)}%$overall • دقائق التسميع: $totMin • أفضل سلسلة: ${cfg.i("bestStreakEver",0)}$bestSess$bestDay$bestPace$avgPace$avgDur$bestDur$errRate$totWords$avgWords$avgErr",
     color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp)) }
   if(!running&&sessionMistakes.isNotEmpty())
    Text("أخطاء الجلسة: "+sessionMistakes.joinToString(" • "),color=Color(0xFFFF9800),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))

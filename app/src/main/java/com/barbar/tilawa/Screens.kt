@@ -187,11 +187,11 @@ fun vibrate(ctx:Context,ms:Long=60){
   if(!running&&cfg.i("reciteDayStreak",0)>0)
    Text("اليوم: ${if(cfg.s("lastReciteDay","")==todayKey())cfg.i("todayReciteAyahs",0) else 0} آية • سلسلة أيام التسميع: ${cfg.i("reciteDayStreak",0)}",
     color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
-  if(!running&&cfg.i("totalReciteSessions",0)>0)
+  if(!running&&cfg.i("totalReciteSessions",0)>0){
    val totC=cfg.i("totalCorrectWords",0); val totE=cfg.i("totalErrorWords",0)
    val overall=if(totC+totE>0)" • الدقة العامة: ${totC*100/(totC+totE)}% (صحيحة: $totC • أخطاء: $totE)" else ""
    Text("المجموع: ${cfg.i("totalReciteAyahs",0)} آية • جلسات: ${cfg.i("totalReciteSessions",0)} • أفضل دقة: ${cfg.i("bestAccuracy",0)}%$overall • دقائق التسميع: ${cfg.i("totalReciteMinutes",0)} • أفضل سلسلة: ${cfg.i("bestStreakEver",0)}",
-    color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
+    color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp)) }
   if(!running&&sessionMistakes.isNotEmpty())
    Text("أخطاء الجلسة: "+sessionMistakes.joinToString(" • "),color=Color(0xFFFF9800),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
   Box(Modifier.weight(1f).verticalScroll(scroll)){

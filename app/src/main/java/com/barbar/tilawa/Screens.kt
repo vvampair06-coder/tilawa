@@ -236,7 +236,8 @@ fun vibrate(ctx:Context,ms:Long=60){
    val totHours=if(totSec>=3600)" • وقت التسميع الكلي: ${totSec/3600}:${((totSec%3600)/60).toString().padStart(2,'0')} ساعة" else ""
    val ayahPerMin=if(totSec>=60&&cfg.i("totalReciteAyahs",0)>0)" • آيات لكل دقيقة: ${cfg.i("totalReciteAyahs",0)*600/totSec/10}.${cfg.i("totalReciteAyahs",0)*600/totSec%10}" else ""
    val secPerAyah=if(totSec>0&&cfg.i("totalReciteAyahs",0)>0)" • ثواني لكل آية: ${totSec/cfg.i("totalReciteAyahs",1)}" else ""
-   Text("المجموع: ${cfg.i("totalReciteAyahs",0)} آية • جلسات: $sess$avgPart • أفضل دقة: ${cfg.i("bestAccuracy",0)}%$overall • دقائق التسميع: $totMin • أفضل سلسلة: ${cfg.i("bestStreakEver",0)}$bestSess$bestDay$bestPace$avgPace$avgDur$bestDur$errRate$totWords$avgWords$avgErr$avgCorrect$avgDayMin$avgDayCorrect$avgDaySess$avgDayErr$avgDayWords$totHours$ayahPerMin$secPerAyah",
+   val mushafPct=if(cfg.i("totalReciteAyahs",0)>0)" • ما يعادل من المصحف: ${cfg.i("totalReciteAyahs",0)*1000/6236/10}.${cfg.i("totalReciteAyahs",0)*1000/6236%10}%" else ""
+   Text("المجموع: ${cfg.i("totalReciteAyahs",0)} آية • جلسات: $sess$avgPart • أفضل دقة: ${cfg.i("bestAccuracy",0)}%$overall • دقائق التسميع: $totMin • أفضل سلسلة: ${cfg.i("bestStreakEver",0)}$bestSess$bestDay$bestPace$avgPace$avgDur$bestDur$errRate$totWords$avgWords$avgErr$avgCorrect$avgDayMin$avgDayCorrect$avgDaySess$avgDayErr$avgDayWords$totHours$ayahPerMin$secPerAyah$mushafPct",
     color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp)) }
   if(!running&&sessionMistakes.isNotEmpty())
    Text("أخطاء الجلسة: "+sessionMistakes.joinToString(" • "),color=Color(0xFFFF9800),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))

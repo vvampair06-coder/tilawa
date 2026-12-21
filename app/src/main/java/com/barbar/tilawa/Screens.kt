@@ -190,7 +190,10 @@ fun vibrate(ctx:Context,ms:Long=60){
   if(!running&&cfg.i("totalReciteSessions",0)>0){
    val totC=cfg.i("totalCorrectWords",0); val totE=cfg.i("totalErrorWords",0)
    val overall=if(totC+totE>0)" • الدقة العامة: ${totC*100/(totC+totE)}% (صحيحة: $totC • أخطاء: $totE)" else ""
-   Text("المجموع: ${cfg.i("totalReciteAyahs",0)} آية • جلسات: ${cfg.i("totalReciteSessions",0)} • أفضل دقة: ${cfg.i("bestAccuracy",0)}%$overall • دقائق التسميع: ${cfg.i("totalReciteMinutes",0)} • أفضل سلسلة: ${cfg.i("bestStreakEver",0)}",
+   val totSec=cfg.i("totalReciteSeconds",0)
+   val totMin=if(totSec>0)totSec/60 else cfg.i("totalReciteMinutes",0)
+   val bestSess=if(cfg.i("bestSessionAyahs",0)>0)" • أطول جلسة: ${cfg.i("bestSessionAyahs",0)} آية" else ""
+   Text("المجموع: ${cfg.i("totalReciteAyahs",0)} آية • جلسات: ${cfg.i("totalReciteSessions",0)} • أفضل دقة: ${cfg.i("bestAccuracy",0)}%$overall • دقائق التسميع: $totMin • أفضل سلسلة: ${cfg.i("bestStreakEver",0)}$bestSess",
     color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp)) }
   if(!running&&sessionMistakes.isNotEmpty())
    Text("أخطاء الجلسة: "+sessionMistakes.joinToString(" • "),color=Color(0xFFFF9800),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
@@ -216,7 +219,13 @@ fun vibrate(ctx:Context,ms:Long=60){
        saveI("totalReciteSessions",cfg.i("totalReciteSessions",0)+1)
        if(accuracy>cfg.i("bestAccuracy",0))saveI("bestAccuracy",accuracy)
        if(bestStreak>cfg.i("bestStreakEver",0))saveI("bestStreakEver",bestStreak)
-       saveI("totalReciteMinutes",cfg.i("totalReciteMinutes",0)+seconds/60)
+       // Exact seconds so short sessions are not lost to minute truncation;
+       // migrate old minute-only totals once (minutes*60) on first save.
+       val prevSec=if(cfg.i("totalReciteSeconds",0)>0)cfg.i("totalReciteSeconds",0) else cfg.i("totalReciteMinutes",0)*60
+       val newSec=prevSec+seconds
+       saveI("totalReciteSeconds",newSec)
+       saveI("totalReciteMinutes",newSec/60)
+       if(sessionAyahs>cfg.i("bestSessionAyahs",0))saveI("bestSessionAyahs",sessionAyahs)
        saveI("totalCorrectWords",cfg.i("totalCorrectWords",0)+sessionCorrect)
        saveI("totalErrorWords",cfg.i("totalErrorWords",0)+sessionErrors)
        saveI("prevAccuracy",accuracy)

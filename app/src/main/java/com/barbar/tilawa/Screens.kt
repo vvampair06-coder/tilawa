@@ -241,7 +241,8 @@ fun vibrate(ctx:Context,ms:Long=60){
    val pageEquiv=if(cfg.i("totalReciteAyahs",0)>0)" • ما يعادل من الصفحات: ${cfg.i("totalReciteAyahs",0)*6040/6236/10}.${cfg.i("totalReciteAyahs",0)*6040/6236%10} صفحة" else ""
    val hizbEquiv=if(cfg.i("totalReciteAyahs",0)>0)" • ما يعادل من الأحزاب: ${cfg.i("totalReciteAyahs",0)*600/6236/10}.${cfg.i("totalReciteAyahs",0)*600/6236%10} حزب" else ""
    val rubEquiv=if(cfg.i("totalReciteAyahs",0)>0)" • ما يعادل من أرباع الأحزاب: ${cfg.i("totalReciteAyahs",0)*2400/6236/10}.${cfg.i("totalReciteAyahs",0)*2400/6236%10} ربع" else ""
-   Text("المجموع: ${cfg.i("totalReciteAyahs",0)} آية • جلسات: $sess$avgPart • أفضل دقة: ${cfg.i("bestAccuracy",0)}%$overall • دقائق التسميع: $totMin • أفضل سلسلة: ${cfg.i("bestStreakEver",0)}$bestSess$bestDay$bestPace$avgPace$avgDur$bestDur$errRate$totWords$avgWords$avgErr$avgCorrect$avgDayMin$avgDayCorrect$avgDaySess$avgDayErr$avgDayWords$totHours$ayahPerMin$secPerAyah$mushafPct$juzEquiv$pageEquiv$hizbEquiv$rubEquiv",
+   val surahEquiv=if(cfg.i("totalReciteAyahs",0)>0)" • ما يعادل من السور: ${cfg.i("totalReciteAyahs",0)*1140/6236/10}.${cfg.i("totalReciteAyahs",0)*1140/6236%10} سورة" else ""
+   Text("المجموع: ${cfg.i("totalReciteAyahs",0)} آية • جلسات: $sess$avgPart • أفضل دقة: ${cfg.i("bestAccuracy",0)}%$overall • دقائق التسميع: $totMin • أفضل سلسلة: ${cfg.i("bestStreakEver",0)}$bestSess$bestDay$bestPace$avgPace$avgDur$bestDur$errRate$totWords$avgWords$avgErr$avgCorrect$avgDayMin$avgDayCorrect$avgDaySess$avgDayErr$avgDayWords$totHours$ayahPerMin$secPerAyah$mushafPct$juzEquiv$pageEquiv$hizbEquiv$rubEquiv$surahEquiv",
     color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp)) }
   if(!running&&sessionMistakes.isNotEmpty())
    Text("أخطاء الجلسة: "+sessionMistakes.joinToString(" • "),color=Color(0xFFFF9800),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))

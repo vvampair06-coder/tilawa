@@ -190,7 +190,8 @@ fun vibrate(ctx:Context,ms:Long=60){
    val todayAyahs=if(cfg.s("lastReciteDay","")==todayKey())cfg.i("todayReciteAyahs",0) else 0
    val dailyGoal=cfg.i("dailyReciteGoal",20)
    val goalPart=if(dailyGoal<=0)"" else if(todayAyahs>=dailyGoal)" • هدف اليوم تحقق ✓" else " • هدف اليوم: $todayAyahs/$dailyGoal (باقي ${dailyGoal-todayAyahs})"
-   Text("اليوم: $todayAyahs آية • سلسلة أيام التسميع: ${cfg.i("reciteDayStreak",0)}$goalPart",
+   val bestDayStreak=if(cfg.i("bestDayStreak",0)>cfg.i("reciteDayStreak",0))" • أطول سلسلة: ${cfg.i("bestDayStreak",0)} يوم" else ""
+   Text("اليوم: $todayAyahs آية • سلسلة أيام التسميع: ${cfg.i("reciteDayStreak",0)}$bestDayStreak$goalPart",
     color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp)) }
   if(!running&&cfg.s("reciteWeek","").isNotBlank()){
    // Ayahs recited over the last 7 days (today included), from the saved day map.
@@ -245,8 +246,12 @@ fun vibrate(ctx:Context,ms:Long=60){
        // Daily recitation streak + today's ayahs (empty sessions do not count).
        val today=todayKey(); val lastDay=cfg.s("lastReciteDay","")
        val todayTotal=if(lastDay!=today)sessionAyahs else cfg.i("todayReciteAyahs",0)+sessionAyahs
-       if(lastDay!=today){saveI("reciteDayStreak",if(lastDay==yesterdayKey())cfg.i("reciteDayStreak",0)+1 else 1)
+       val newDayStreak=if(lastDay==today)cfg.i("reciteDayStreak",0)
+        else if(lastDay==yesterdayKey())cfg.i("reciteDayStreak",0)+1 else 1
+       if(lastDay!=today){saveI("reciteDayStreak",newDayStreak)
         save("lastReciteDay",today)}
+       // Longest day-streak record, kept even after a gap resets the current streak.
+       if(newDayStreak>cfg.i("bestDayStreak",0))saveI("bestDayStreak",newDayStreak)
        saveI("todayReciteAyahs",todayTotal)
        // Best single day record (most ayahs recited in one day).
        if(todayTotal>cfg.i("bestDayAyahs",0))saveI("bestDayAyahs",todayTotal)

@@ -193,7 +193,10 @@ fun vibrate(ctx:Context,ms:Long=60){
    val dailyGoal=cfg.i("dailyReciteGoal",20)
    val goalPart=if(dailyGoal<=0)"" else if(todayAyahs>=dailyGoal)" • هدف اليوم تحقق ✓" else " • هدف اليوم: $todayAyahs/$dailyGoal (باقي ${dailyGoal-todayAyahs})"
    val bestDayStreak=if(cfg.i("bestDayStreak",0)>cfg.i("reciteDayStreak",0))" • أطول سلسلة: ${cfg.i("bestDayStreak",0)} يوم" else ""
-   Text("اليوم: $todayAyahs آية • سلسلة أيام التسميع: ${cfg.i("reciteDayStreak",0)}$bestDayStreak$goalPart",
+   val totalDays=if(cfg.i("totalReciteDays",0)>0)" • أيام التسميع: ${cfg.i("totalReciteDays",0)}" else ""
+   val avgDay=if(cfg.i("totalReciteDays",0)>0&&cfg.i("totalReciteAyahs",0)>0)
+    " • متوسط اليوم: ${cfg.i("totalReciteAyahs",0)/cfg.i("totalReciteDays",1)} آية" else ""
+   Text("اليوم: $todayAyahs آية • سلسلة أيام التسميع: ${cfg.i("reciteDayStreak",0)}$bestDayStreak$totalDays$avgDay$goalPart",
     color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp)) }
   if(!running&&(cfg.s("reciteWeek","").isNotBlank()||cfg.i("weeklyReciteGoal",100)>0)){
    // Ayahs recited over the last 7 days (today included), from the saved day map.
@@ -212,10 +215,28 @@ fun vibrate(ctx:Context,ms:Long=60){
    val totMin=if(totSec>0)totSec/60 else cfg.i("totalReciteMinutes",0)
    val bestSess=if(cfg.i("bestSessionAyahs",0)>0)" • أطول جلسة: ${cfg.i("bestSessionAyahs",0)} آية" else ""
    val bestDay=if(cfg.i("bestDayAyahs",0)>0)" • أحسن يوم: ${cfg.i("bestDayAyahs",0)} آية" else ""
-   Text("المجموع: ${cfg.i("totalReciteAyahs",0)} آية • جلسات: ${cfg.i("totalReciteSessions",0)} • أفضل دقة: ${cfg.i("bestAccuracy",0)}%$overall • دقائق التسميع: $totMin • أفضل سلسلة: ${cfg.i("bestStreakEver",0)}$bestSess$bestDay",
+   val sess=cfg.i("totalReciteSessions",0)
+   val avgPart=if(sess>0)" • متوسط الجلسة: ${cfg.i("totalReciteAyahs",0)/sess} آية" else ""
+   val bestPace=if(cfg.i("bestPaceEver",0)>0)" • أحسن سرعة: ${cfg.i("bestPaceEver",0)} كلمة/دقيقة" else ""
+   val avgDurSec=if(sess>0)totSec/sess else 0
+   val avgDur=if(avgDurSec>0)" • متوسط مدة الجلسة: ${avgDurSec/60}:${(avgDurSec%60).toString().padStart(2,'0')}" else ""
+   val errRate=if(totC+totE>0)" • أخطاء لكل ١٠٠ كلمة: ${totE*100/(totC+totE)}" else ""
+   val avgPace=if(totSec>=60&&totC>0)" • متوسط السرعة: ${totC*60/totSec} كلمة/دقيقة" else ""
+   val bestDurSec=cfg.i("bestSessionSeconds",0)
+   val bestDur=if(bestDurSec>0)" • أطول جلسة وقتاً: ${bestDurSec/60}:${(bestDurSec%60).toString().padStart(2,'0')}" else ""
+   val totWords=if(totC+totE>0)" • مجموع الكلمات: ${totC+totE}" else ""
+   val avgWords=if(sess>0&&totC+totE>0)" • متوسط كلمات الجلسة: ${(totC+totE)/sess}" else ""
+   Text("المجموع: ${cfg.i("totalReciteAyahs",0)} آية • جلسات: $sess$avgPart • أفضل دقة: ${cfg.i("bestAccuracy",0)}%$overall • دقائق التسميع: $totMin • أفضل سلسلة: ${cfg.i("bestStreakEver",0)}$bestSess$bestDay$bestPace$avgPace$avgDur$bestDur$errRate$totWords$avgWords",
     color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp)) }
   if(!running&&sessionMistakes.isNotEmpty())
    Text("أخطاء الجلسة: "+sessionMistakes.joinToString(" • "),color=Color(0xFFFF9800),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
+  if(!running&&cfg.s("mistakeCounts","").isNotBlank()){
+   // Most repeated mistakes across sessions, for focused review.
+   val top=cfg.s("mistakeCounts","").split("\n").mapNotNull{line->
+    val kv=line.split("\t"); if(kv.size==2)kv[1] to (kv[0].toIntOrNull()?:0) else null}
+    .sortedByDescending{it.second}.take(5)
+   if(top.isNotEmpty())Text("أكثر الأخطاء تكراراً: "+top.joinToString(" • "){"${it.first} ×${it.second}"},
+    color=Color(0xFFFF9800),fontSize=13.sp,modifier=Modifier.padding(top=4.dp)) }
   Box(Modifier.weight(1f).verticalScroll(scroll)){
    AyahFlow(pageAyahs,if(cfg.s("riwaya","warsh")=="warsh")warshFont else hafsFont,
     cfg.f("fontSize",27f).coerceIn(22f,34f),-1,theme,true,
@@ -238,6 +259,8 @@ fun vibrate(ctx:Context,ms:Long=60){
        saveI("totalReciteSessions",cfg.i("totalReciteSessions",0)+1)
        if(accuracy>cfg.i("bestAccuracy",0))saveI("bestAccuracy",accuracy)
        if(bestStreak>cfg.i("bestStreakEver",0))saveI("bestStreakEver",bestStreak)
+       // Best recitation pace record (correct words per minute).
+       if(pace>cfg.i("bestPaceEver",0))saveI("bestPaceEver",pace)
        // Exact seconds so short sessions are not lost to minute truncation;
        // migrate old minute-only totals once (minutes*60) on first save.
        val prevSec=if(cfg.i("totalReciteSeconds",0)>0)cfg.i("totalReciteSeconds",0) else cfg.i("totalReciteMinutes",0)*60
@@ -245,6 +268,8 @@ fun vibrate(ctx:Context,ms:Long=60){
        saveI("totalReciteSeconds",newSec)
        saveI("totalReciteMinutes",newSec/60)
        if(sessionAyahs>cfg.i("bestSessionAyahs",0))saveI("bestSessionAyahs",sessionAyahs)
+       // Longest single session by time.
+       if(seconds>cfg.i("bestSessionSeconds",0))saveI("bestSessionSeconds",seconds)
        saveI("totalCorrectWords",cfg.i("totalCorrectWords",0)+sessionCorrect)
        saveI("totalErrorWords",cfg.i("totalErrorWords",0)+sessionErrors)
        saveI("prevAccuracy",accuracy)
@@ -254,7 +279,9 @@ fun vibrate(ctx:Context,ms:Long=60){
        val newDayStreak=if(lastDay==today)cfg.i("reciteDayStreak",0)
         else if(lastDay==yesterdayKey())cfg.i("reciteDayStreak",0)+1 else 1
        if(lastDay!=today){saveI("reciteDayStreak",newDayStreak)
-        save("lastReciteDay",today)}
+        save("lastReciteDay",today)
+        // Total distinct recitation days across all sessions.
+        saveI("totalReciteDays",cfg.i("totalReciteDays",0)+1)}
        // Longest day-streak record, kept even after a gap resets the current streak.
        if(newDayStreak>cfg.i("bestDayStreak",0))saveI("bestDayStreak",newDayStreak)
        saveI("todayReciteAyahs",todayTotal)
@@ -271,7 +298,16 @@ fun vibrate(ctx:Context,ms:Long=60){
        // Last-5 sessions history (newest first), shown on the idle recite screen.
        val entry="$today • $sessionAyahs آية • دقة $accuracy% • "+"%02d:%02d".format(seconds/60,seconds%60)
        val hist=(listOf(entry)+cfg.s("sessionHistory","").split("\n").filter{it.isNotBlank()}).take(5)
-       save("sessionHistory",hist.joinToString("\n")) } }
+       save("sessionHistory",hist.joinToString("\n"))
+       // Repeated-mistake counts across sessions (top 20 kept), for review.
+       if(sessionMistakes.isNotEmpty()){
+        val counts=mutableMapOf<String,Int>()
+        cfg.s("mistakeCounts","").split("\n").forEach{line->
+         val kv=line.split("\t")
+         if(kv.size==2)counts[kv[1]]=kv[0].toIntOrNull()?:0 }
+        sessionMistakes.distinct().forEach{m->counts[m]=(counts[m]?:0)+1}
+        val top=counts.entries.sortedByDescending{it.value}.take(20)
+        save("mistakeCounts",top.joinToString("\n"){"${it.value}\t${it.key}"}) } } }
      else{
       if(ContextCompat.checkSelfPermission(ctx,Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
        perm.launch(Manifest.permission.RECORD_AUDIO);msg="وافق على الميكروفون ثم اضغط مرة أخرى"}

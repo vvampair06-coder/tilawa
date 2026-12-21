@@ -1,7 +1,7 @@
 plugins{ id 'com.android.application'; id 'org.jetbrains.kotlin.android'; id 'org.jetbrains.kotlin.plugin.compose'; id 'com.google.devtools.ksp' }
 android{
  namespace 'com.barbar.tilawa'; compileSdk 34
- defaultConfig{ applicationId 'com.barbar.tilawa'; minSdk 26; targetSdk 34; versionCode 25; versionName '1.24'; testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner' }
+ defaultConfig{ applicationId 'com.barbar.tilawa'; minSdk 26; targetSdk 34; versionCode 36; versionName '1.35'; testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner' }
  buildTypes{ release{ minifyEnabled false } }
  compileOptions{ sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
  kotlinOptions{ jvmTarget = '17' }

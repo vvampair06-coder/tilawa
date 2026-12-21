@@ -49,6 +49,8 @@ import java.util.*
 fun todayKey()=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
 fun yesterdayKey():String{val c=Calendar.getInstance();c.add(Calendar.DAY_OF_YEAR,-1)
  return SimpleDateFormat("yyyy-MM-dd",Locale.US).format(c.time)}
+fun dayKeyAgo(n:Int):String{val c=Calendar.getInstance();c.add(Calendar.DAY_OF_YEAR,-n)
+ return SimpleDateFormat("yyyy-MM-dd",Locale.US).format(c.time)}
 fun vibrate(ctx:Context,ms:Long=60){
  val v=ctx.getSystemService(Vibrator::class.java)
  if(Build.VERSION.SDK_INT>=26)v?.vibrate(VibrationEffect.createOneShot(ms,VibrationEffect.DEFAULT_AMPLITUDE))
@@ -187,6 +189,13 @@ fun vibrate(ctx:Context,ms:Long=60){
   if(!running&&cfg.i("reciteDayStreak",0)>0)
    Text("اليوم: ${if(cfg.s("lastReciteDay","")==todayKey())cfg.i("todayReciteAyahs",0) else 0} آية • سلسلة أيام التسميع: ${cfg.i("reciteDayStreak",0)}",
     color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
+  if(!running&&cfg.s("reciteWeek","").isNotBlank()){
+   // Ayahs recited over the last 7 days (today included), from the saved day map.
+   val since=dayKeyAgo(6)
+   val weekAyahs=cfg.s("reciteWeek","").split(",").mapNotNull{part->
+    val kv=part.split(":"); if(kv.size==2&&kv[0]>=since)kv[1].toIntOrNull() else null}.sum()
+   if(weekAyahs>0)Text("آخر ٧ أيام: $weekAyahs آية",
+    color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp)) }
   if(!running&&cfg.i("totalReciteSessions",0)>0){
    val totC=cfg.i("totalCorrectWords",0); val totE=cfg.i("totalErrorWords",0)
    val overall=if(totC+totE>0)" • الدقة العامة: ${totC*100/(totC+totE)}% (صحيحة: $totC • أخطاء: $totE)" else ""
@@ -233,7 +242,15 @@ fun vibrate(ctx:Context,ms:Long=60){
        val today=todayKey(); val lastDay=cfg.s("lastReciteDay","")
        if(lastDay!=today){saveI("reciteDayStreak",if(lastDay==yesterdayKey())cfg.i("reciteDayStreak",0)+1 else 1)
         saveI("todayReciteAyahs",sessionAyahs);save("lastReciteDay",today)}
-       else saveI("todayReciteAyahs",cfg.i("todayReciteAyahs",0)+sessionAyahs)} }
+       else saveI("todayReciteAyahs",cfg.i("todayReciteAyahs",0)+sessionAyahs)
+       // Last-7-days ayahs map "yyyy-MM-dd:n,...", pruned to the week window.
+       val since=dayKeyAgo(6)
+       val week=mutableMapOf<String,Int>()
+       cfg.s("reciteWeek","").split(",").forEach{part->
+        val kv=part.split(":")
+        if(kv.size==2&&kv[0]>=since)week[kv[0]]=kv[1].toIntOrNull()?:0 }
+       week[today]=(week[today]?:0)+sessionAyahs
+       save("reciteWeek",week.entries.sortedBy{it.key}.joinToString(","){"${it.key}:${it.value}"}) } }
      else{
       if(ContextCompat.checkSelfPermission(ctx,Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
        perm.launch(Manifest.permission.RECORD_AUDIO);msg="وافق على الميكروفون ثم اضغط مرة أخرى"}

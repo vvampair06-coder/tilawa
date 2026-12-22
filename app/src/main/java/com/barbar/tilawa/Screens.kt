@@ -247,7 +247,43 @@ fun vibrate(ctx:Context,ms:Long=60){
     " • بهذا المعدل تختم بعد: ${((6236-cfg.i("totalReciteAyahs",0)%6236)*cfg.i("totalReciteDays",0)+cfg.i("totalReciteAyahs",0)-1)/cfg.i("totalReciteAyahs",1)} يوم" else ""
    val khatmaSessions=if(cfg.i("totalReciteAyahs",0)>0&&sess>0)
     " • أو بعد: ${((6236-cfg.i("totalReciteAyahs",0)%6236)*sess+cfg.i("totalReciteAyahs",0)-1)/cfg.i("totalReciteAyahs",1)} جلسة" else ""
-   Text("المجموع: ${cfg.i("totalReciteAyahs",0)} آية • جلسات: $sess$avgPart • أفضل دقة: ${cfg.i("bestAccuracy",0)}%$overall • دقائق التسميع: $totMin • أفضل سلسلة: ${cfg.i("bestStreakEver",0)}$bestSess$bestDay$bestPace$avgPace$avgDur$bestDur$errRate$totWords$avgWords$avgErr$avgCorrect$avgDayMin$avgDayCorrect$avgDaySess$avgDayErr$avgDayWords$totHours$ayahPerMin$secPerAyah$mushafPct$juzEquiv$pageEquiv$hizbEquiv$rubEquiv$surahEquiv$khatmaLeft$khatmaDays$khatmaSessions",
+   val khatmaMinutes=if(cfg.i("totalReciteAyahs",0)>0&&totSec>0)
+    " • أو بعد: ${(((6236-cfg.i("totalReciteAyahs",0)%6236).toLong()*totSec+cfg.i("totalReciteAyahs",0).toLong()*60-1)/(cfg.i("totalReciteAyahs",1).toLong()*60))} دقيقة تسميع" else ""
+   val khatmaHours=if(cfg.i("totalReciteAyahs",0)>0&&totSec>0&&(6236-cfg.i("totalReciteAyahs",0)%6236).toLong()*totSec*10>=cfg.i("totalReciteAyahs",1).toLong()*3600)
+    " • أو بعد: ${((6236-cfg.i("totalReciteAyahs",0)%6236).toLong()*totSec*10/(cfg.i("totalReciteAyahs",1).toLong()*3600))/10}.${((6236-cfg.i("totalReciteAyahs",0)%6236).toLong()*totSec*10/(cfg.i("totalReciteAyahs",1).toLong()*3600))%10} ساعة تسميع" else ""
+   val khatmaWeeks=if(cfg.i("totalReciteAyahs",0)>0&&cfg.i("totalReciteDays",0)>0){
+    val daysEst=((6236-cfg.i("totalReciteAyahs",0)%6236).toLong()*cfg.i("totalReciteDays",0)+cfg.i("totalReciteAyahs",0)-1)/cfg.i("totalReciteAyahs",1)
+    " • أو بعد: ${(daysEst+6)/7} أسبوع"} else ""
+   val khatmaMonths=if(cfg.i("totalReciteAyahs",0)>0&&cfg.i("totalReciteDays",0)>0){
+    val daysEst=((6236-cfg.i("totalReciteAyahs",0)%6236).toLong()*cfg.i("totalReciteDays",0)+cfg.i("totalReciteAyahs",0)-1)/cfg.i("totalReciteAyahs",1)
+    " • أو بعد: ${(daysEst+29)/30} شهر"} else ""
+   val khatmaPagesLeft=if(cfg.i("totalReciteAyahs",0)>0)
+    " • باقي لختمة: ${(((6236-cfg.i("totalReciteAyahs",0)%6236).toLong()*604+6235)/6236)} صفحة تقريباً" else ""
+   val khatmaJuzLeft=if(cfg.i("totalReciteAyahs",0)>0)
+    " • باقي لختمة: ${(((6236-cfg.i("totalReciteAyahs",0)%6236).toLong()*30+6235)/6236)} جزء تقريباً" else ""
+   val khatmaHizbLeft=if(cfg.i("totalReciteAyahs",0)>0)
+    " • باقي لختمة: ${(((6236-cfg.i("totalReciteAyahs",0)%6236).toLong()*60+6235)/6236)} حزب تقريباً" else ""
+   val khatmaRubLeft=if(cfg.i("totalReciteAyahs",0)>0)
+    " • باقي لختمة: ${(((6236-cfg.i("totalReciteAyahs",0)%6236).toLong()*240+6235)/6236)} ربع حزب تقريباً" else ""
+   val khatmaSurahLeft=if(cfg.i("totalReciteAyahs",0)>0)
+    " • باقي لختمة: ${(((6236-cfg.i("totalReciteAyahs",0)%6236).toLong()*114+6235)/6236)} سورة تقريباً" else ""
+   val khatmaPctLeft=if(cfg.i("totalReciteAyahs",0)>0)
+    " • باقي لختمة: ${(6236-cfg.i("totalReciteAyahs",0)%6236)*1000/6236/10}.${(6236-cfg.i("totalReciteAyahs",0)%6236)*1000/6236%10}%" else ""
+   val khatmaWordsLeft=if(cfg.i("totalReciteAyahs",0)>0&&totC+totE>0)
+    " • باقي لختمة: ${((6236-cfg.i("totalReciteAyahs",0)%6236).toLong()*(totC+totE)+cfg.i("totalReciteAyahs",0)-1)/cfg.i("totalReciteAyahs",1)} كلمة تقريباً" else ""
+   val khatmaCorrectLeft=if(cfg.i("totalReciteAyahs",0)>0&&totC>0)
+    " • منها صحيحة تقريباً: ${((6236-cfg.i("totalReciteAyahs",0)%6236).toLong()*totC+cfg.i("totalReciteAyahs",0)-1)/cfg.i("totalReciteAyahs",1)} كلمة" else ""
+   val khatmaErrorLeft=if(cfg.i("totalReciteAyahs",0)>0&&totE>0)
+    " • ومنها أخطاء تقريباً: ${((6236-cfg.i("totalReciteAyahs",0)%6236).toLong()*totE+cfg.i("totalReciteAyahs",0)-1)/cfg.i("totalReciteAyahs",1)} كلمة" else ""
+   val khatmaAccuracy=if(totC+totE>0)
+    " • الدقة المتوقعة لباقي الختمة: ${totC.toLong()*1000/(totC+totE)/10}.${totC.toLong()*1000/(totC+totE)%10}%" else ""
+   val khatmaErrorPct=if(totC+totE>0)
+    " • نسبة الأخطاء المتوقعة لباقي الختمة: ${totE.toLong()*1000/(totC+totE)/10}.${totE.toLong()*1000/(totC+totE)%10}%" else ""
+   val khatmaErrPerPage=if(cfg.i("totalReciteAyahs",0)>0&&totE>0)
+    " • أخطاء متوقعة لكل صفحة باقية: ${totE.toLong()*62360/(cfg.i("totalReciteAyahs",1).toLong()*604)/10}.${totE.toLong()*62360/(cfg.i("totalReciteAyahs",1).toLong()*604)%10}" else ""
+   val khatmaCorrectPerPage=if(cfg.i("totalReciteAyahs",0)>0&&totC>0)
+    " • صحيحة متوقعة لكل صفحة باقية: ${totC.toLong()*62360/(cfg.i("totalReciteAyahs",1).toLong()*604)/10}.${totC.toLong()*62360/(cfg.i("totalReciteAyahs",1).toLong()*604)%10}" else ""
+   Text("المجموع: ${cfg.i("totalReciteAyahs",0)} آية • جلسات: $sess$avgPart • أفضل دقة: ${cfg.i("bestAccuracy",0)}%$overall • دقائق التسميع: $totMin • أفضل سلسلة: ${cfg.i("bestStreakEver",0)}$bestSess$bestDay$bestPace$avgPace$avgDur$bestDur$errRate$totWords$avgWords$avgErr$avgCorrect$avgDayMin$avgDayCorrect$avgDaySess$avgDayErr$avgDayWords$totHours$ayahPerMin$secPerAyah$mushafPct$juzEquiv$pageEquiv$hizbEquiv$rubEquiv$surahEquiv$khatmaLeft$khatmaDays$khatmaSessions$khatmaMinutes$khatmaHours$khatmaWeeks$khatmaMonths$khatmaPagesLeft$khatmaJuzLeft$khatmaHizbLeft$khatmaRubLeft$khatmaSurahLeft$khatmaPctLeft$khatmaWordsLeft$khatmaCorrectLeft$khatmaErrorLeft$khatmaAccuracy$khatmaErrorPct$khatmaErrPerPage$khatmaCorrectPerPage",
     color=theme.text.copy(alpha=0.7f),fontSize=13.sp,modifier=Modifier.padding(top=4.dp)) }
   if(!running&&sessionMistakes.isNotEmpty())
    Text("أخطاء الجلسة: "+sessionMistakes.joinToString(" • "),color=Color(0xFFFF9800),fontSize=13.sp,modifier=Modifier.padding(top=4.dp))
@@ -336,7 +372,7 @@ fun vibrate(ctx:Context,ms:Long=60){
        countedCorrect.clear();countedError.clear();sessionMistakes.clear();hint="";lastProgress=System.currentTimeMillis();listen()} } },
     colors=ButtonDefaults.buttonColors(containerColor=if(running)Color(0xFFC0392B) else Gold,contentColor=if(running)Color.White else Color.Black),
     modifier=Modifier.size(76.dp),shape=CircleShape,contentPadding=PaddingValues(0.dp)){
-    Icon(if(running)Icons.Default.Stop else Icons.Default.Mic,null,modifier=Modifier.size(34.dp)) } }
+    Icon(if(running)Icons.Default.Stop else Icons.Default.Mic,if(running)"إيقاف التسميع" else "بدء التسميع",modifier=Modifier.size(34.dp)) } }
  }
 }
 @Composable fun WeakestList(theme:ThemeDef,onReview:(Int,Int)->Unit){

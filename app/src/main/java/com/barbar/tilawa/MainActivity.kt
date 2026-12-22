@@ -76,11 +76,12 @@ class MainActivity:ComponentActivity(){
    loadState=true to loaded }
   val ayahs=loadState.second
   val surahs=remember{runCatching{QuranRepo.surahs(ctx)}.getOrDefault(emptyList())}
+  val curRoute=nav.currentBackStackEntryAsState().value?.destination?.route
   Scaffold(bottomBar={ if(ayahs!=null){
    NavigationBar(containerColor=theme.card){
     listOf("home" to Icons.Default.Home,"mushaf" to Icons.Default.MenuBook,"search" to Icons.Default.Search,
      "adhkar" to Icons.Default.Favorite,"settings" to Icons.Default.Settings).forEach{(r,ic)->
-     NavigationBarItem(selected=false,onClick={nav.navigate(r){launchSingleTop=true}},
+     NavigationBarItem(selected=curRoute==r||curRoute?.startsWith("$r/")==true,onClick={nav.navigate(r){launchSingleTop=true}},
       icon={Icon(ic,null)},label={Text(when(r){"home"->"الرئيسية";"mushaf"->"المصحف";"search"->"البحث";"adhkar"->"الأذكار";else->"الإعدادات"})}) }
    } } }){pad->
    Box(Modifier.padding(pad).fillMaxSize().background(theme.bg)){
@@ -128,10 +129,21 @@ class MainActivity:ComponentActivity(){
   item{Text(stringResource(R.string.app_name),style=MaterialTheme.typography.displaySmall,color=theme.text,fontWeight=FontWeight.Bold)
    Text("رواية ${if(cfg.s("riwaya","warsh")=="warsh")"ورش عن نافع" else "حفص عن عاصم"}",color=Gold)}
   item{CardBtn("متابعة القراءة — صفحة $lastPage",Icons.Default.PlayArrow,theme){nav.navigate("mushaf/$lastPage")}}
-  val items=listOf("السور" to "surahs","الأجزاء والصفحات" to "juz","البحث" to "search","العلامات" to "bookmarks",
-   "الحفظ والمراجعة" to "memorize","التلاوة والتصحيح" to "recite","الأذكار" to "adhkar","مواقيت الصلاة" to "prayer",
-   "السبحة" to "tasbih","القبلة" to "qibla","الإحصائيات" to "stats","الخطة والختمة" to "khatma","الإعدادات" to "settings")
-  items(items){(t,r)->CardBtn(t,Icons.Default.Star,theme){nav.navigate(r)}}
+  val items=listOf(
+   Triple("السور","surahs",Icons.Default.MenuBook),
+   Triple("الأجزاء والصفحات","juz",Icons.Default.List),
+   Triple("البحث","search",Icons.Default.Search),
+   Triple("العلامات","bookmarks",Icons.Default.Bookmark),
+   Triple("الحفظ والمراجعة","memorize",Icons.Default.CheckCircle),
+   Triple("التلاوة والتصحيح","recite",Icons.Default.Mic),
+   Triple("الأذكار","adhkar",Icons.Default.Favorite),
+   Triple("مواقيت الصلاة","prayer",Icons.Default.DateRange),
+   Triple("السبحة","tasbih",Icons.Default.Refresh),
+   Triple("القبلة","qibla",Icons.Default.Navigation),
+   Triple("الإحصائيات","stats",Icons.Default.Info),
+   Triple("الخطة والختمة","khatma",Icons.Default.Star),
+   Triple("الإعدادات","settings",Icons.Default.Settings))
+  items(items){(t,r,ic)->CardBtn(t,ic,theme){nav.navigate(r)}}
  }
 }
 @Composable fun SurahList(nav:androidx.navigation.NavController,theme:ThemeDef,surahs:List<SurahInfo>){
@@ -197,9 +209,9 @@ class MainActivity:ComponentActivity(){
   // audio bar
   Row(Modifier.fillMaxWidth().background(theme.card).padding(8.dp),
    horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
-   IconButton(onClick={AudioCtl.pause()}){Icon(Icons.Default.Pause,null,tint=Gold)}
-   IconButton(onClick={AudioCtl.resume()}){Icon(Icons.Default.PlayArrow,null,tint=Gold)}
-   IconButton(onClick={AudioCtl.stop();playing=-1}){Icon(Icons.Default.Stop,null,tint=Gold)}
+   IconButton(onClick={AudioCtl.pause()}){Icon(Icons.Default.Pause,"إيقاف مؤقت للصوت",tint=Gold)}
+   IconButton(onClick={AudioCtl.resume()}){Icon(Icons.Default.PlayArrow,"تشغيل الصوت",tint=Gold)}
+   IconButton(onClick={AudioCtl.stop();playing=-1}){Icon(Icons.Default.Stop,"إيقاف الصوت",tint=Gold)}
    Text("${cfg.f("speed",1f)}x",color=theme.text)
    Slider(cfg.f("speed",1f),{saveF("speed",it);AudioCtl.setSpeed(it)},valueRange=0.75f..1.5f,modifier=Modifier.width(110.dp))
   }
@@ -321,7 +333,7 @@ fun shareAyahImage(ctx:Context,a:Ayah,surahs:List<SurahInfo>,theme:ThemeDef){
   OutlinedTextField(q,{q=it},label={Text("ابحث بكلمة أو 2:187")},modifier=Modifier.fillMaxWidth(),
    trailingIcon={IconButton(onClick={
      if(q.isNotBlank())save("searchHistory",(listOf(q)+history).distinct().take(10).joinToString("|"))}){
-     Icon(Icons.Default.Search,null)}})
+     Icon(Icons.Default.Search,"حفظ البحث")}})
   if(q.isBlank()&&history.isNotEmpty()){
    Text("بحث أخير",color=Gold)
    history.forEach{h->TextButton(onClick={q=h}){Text(h,color=theme.text)}} }
